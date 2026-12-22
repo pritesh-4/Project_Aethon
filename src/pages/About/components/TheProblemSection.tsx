@@ -82,16 +82,15 @@ export function TheProblemSection() {
           {/* Column B: AETHON Discovery System */}
           <div className="p-4 bg-[#376A9B]/5 border border-[#376A9B]/30 rounded-[2px] space-y-3">
             <div className="font-mono text-xs font-semibold text-[#376A9B] uppercase tracking-wider">
-              AETHON Normality-Based Discovery
+              AETHON: compare with the rest
             </div>
             <div className="text-xs text-[#17202A] font-serif italic border-l-2 border-[#376A9B] pl-2.5">
-              “Does this observation depart significantly from the learned nominal population?”
+              “What here differs from the rest of the data?”
             </div>
             <p className="text-xs text-[#56616A] leading-relaxed">
-              Models the continuous manifold of expected baseline observation states. Unfamiliar
-              morphologies receive high anomaly scores based on reconstruction residuals and low
-              latent density, surfacing them for prioritized human investigation regardless of prior
-              classification labels.
+              Measures what is usual within the observation itself. Windows that differ from it, and
+              power that adds up along a drift path, go to a person for review, whatever their
+              shape.
             </p>
             <div className="font-mono text-[11px] text-[#376A9B] bg-[#376A9B]/10 p-2 rounded-[2px]">
               Assumes: P(C_unknown) &gt; 0 (Open-set discovery paradigm)

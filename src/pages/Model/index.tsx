@@ -123,20 +123,15 @@ export default function ModelPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D6D2C9] pb-2.5">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-[#17202A]">
-                Operational Architecture & Model Scope
-              </h2>
+              <h2 className="text-sm font-semibold text-[#17202A]">What runs and what does not</h2>
               <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D]">
                 Pipeline Roles
               </span>
             </div>
             <p className="text-xs text-[#56616A] mt-0.5">
-              Clear scientific distinction between production anomaly discovery and offline
-              experimental morphology classification
+              The detectors on the left analyse observations. The neural network on the right is an
+              experiment.
             </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-[#376A9B] font-semibold">Dual-Track System</span>
           </div>
         </div>
 
@@ -154,14 +149,13 @@ export default function ModelPage() {
                 </div>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-[#3D7D54]/10 border border-[#3D7D54]/30 text-[#2B573A] text-[10px] font-mono uppercase tracking-wider font-semibold">
                   <CheckCircle2 className="h-3 w-3" />
-                  Live In-Service
+                  In use
                 </span>
               </div>
 
               <p className="text-xs text-[#56616A] leading-relaxed">
-                The primary automated discovery engine deployed within the live FastAPI backend.
-                Performs unsupervised statistical anomaly screening across incoming radio
-                observations without relying on predefined class templates.
+                Runs on the server for every analysis. Three detectors search the whole file for
+                power that differs from the rest, without a list of known signals.
               </p>
 
               <div className="space-y-1.5 pt-1 text-xs">
@@ -170,23 +164,21 @@ export default function ModelPage() {
                     Statistical Baseline:
                   </span>{' '}
                   <span className="text-[#56616A]">
-                    Robust Median Absolute Deviation (MAD) + 3σ spectral thresholding
+                    Robust z-score over 11 features per window, flagged at 2.3
                   </span>
                 </div>
                 <div className="border-l-2 border-[#376A9B] pl-2.5">
                   <span className="text-[#17202A] font-semibold font-mono text-[11px]">
                     Isolation Forest:
                   </span>{' '}
-                  <span className="text-[#56616A]">
-                    100 ensemble estimators evaluated over 5-D spectrotemporal features
-                  </span>
+                  <span className="text-[#56616A]">100 trees over the same 11 features</span>
                 </div>
                 <div className="border-l-2 border-[#3D7D54] pl-2.5">
                   <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Kinematic Estimator:
+                    Drift integration:
                   </span>{' '}
                   <span className="text-[#56616A]">
-                    Ordinary Least Squares (OLS) drift regression with analytical variance
+                    Power summed along straight drift paths, then a drift rate with its uncertainty
                   </span>
                 </div>
               </div>
@@ -260,13 +252,10 @@ export default function ModelPage() {
           <Info className="h-4 w-4 text-[#376A9B] shrink-0 mt-0.5" />
           <span>
             <strong className="text-[#17202A] font-semibold font-mono text-[11px] uppercase tracking-wider block mb-0.5">
-              Architectural Clarification & Supersession Note
+              The CNN does not find candidates
             </strong>
-            Earlier conceptual documentation referenced an unverified 768-dimensional unsupervised
-            latent embedding space and self-attention patch tokenizer. That theoretical concept is
-            superseded by the concrete, empirically trained 47,285-parameter 2D CNN detailed below.
-            The live AETHON service relies strictly on the statistical baseline and Isolation Forest
-            for candidate discovery.
+            The sections below describe an experiment on synthetic images. To find candidates,
+            AETHON uses only the statistical baseline, the Isolation Forest and drift integration.
           </span>
         </div>
       </section>

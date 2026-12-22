@@ -251,7 +251,7 @@ def run_overall_verification(
         print("\n[Gate 1/7] Running backend Pytest test suite...")
         res_pytest = execute_gate_command(
             name="backend_pytest",
-            command=[sys.executable, "-m", "pytest", "-q"],
+            command=[sys.executable, "-m", "pytest", "-q", "-n", "auto"],
             cwd=backend_root,
             timeout_seconds=150.0,
         )

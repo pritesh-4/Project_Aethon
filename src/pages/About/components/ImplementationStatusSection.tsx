@@ -47,8 +47,7 @@ export function ImplementationStatusSection() {
           System Verification & Status Matrix
         </h2>
         <p className="text-xs text-[#7E8B96] font-mono">
-          Explicit division between active repository code, prototype demonstrations, target
-          architectures, and future research.
+          What works, what is experimental and what does not exist yet.
         </p>
       </div>
 
@@ -56,14 +55,12 @@ export function ImplementationStatusSection() {
       <div className="p-4 bg-[#FAF8F5] border-l-3 border-[#C19348] border border-[#D6D2C9] rounded-r-[2px] space-y-2">
         <div className="font-mono text-xs font-semibold text-[#17202A] uppercase tracking-wider flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[#C19348]" />
-          <span>Epistemological Distinction: Prototype vs Target Architecture</span>
+          <span>How to read this table</span>
         </div>
         <p className="text-xs sm:text-sm text-[#56616A] leading-relaxed">
-          In strict adherence to scientific integrity, target machine-learning models, deep
-          polyphase filterbanks, and telescope facility integrations described in this dossier are
-          distinguished from software currently implemented in this repository. Target backend
-          architectures represent research design specifications and should not be misconstrued as
-          empirically pre-trained or benchmarked models.
+          “Implemented” means that the code runs in this version and has tests. “Experimental” code
+          exists but takes no part in finding candidates by default. “Planned” and “future” items do
+          not exist.
         </p>
       </div>
 
@@ -73,8 +70,8 @@ export function ImplementationStatusSection() {
           [
             { id: 'all', label: 'All Components' },
             { id: 'implemented', label: 'Implemented Code' },
-            { id: 'prototype', label: 'Prototype / Demo' },
-            { id: 'target', label: 'Target Architecture' },
+            { id: 'prototype', label: 'Experimental' },
+            { id: 'target', label: 'Planned' },
             { id: 'future', label: 'Future Research' },
           ] as const
         ).map((tab) => (
@@ -98,17 +95,20 @@ export function ImplementationStatusSection() {
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="bg-[#EAE7E0] border-b border-[#D6D2C9] text-[#17202A] font-mono text-[11px]">
-              <th className="py-2.5 px-3">Subsystem / Component</th>
+              <th className="py-2.5 px-3">Component</th>
               <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-3">Execution Scope</th>
-              <th className="py-2.5 px-3">Repository Evidence</th>
-              <th className="py-2.5 px-3">Technical Notes</th>
+              <th className="py-2.5 px-3">What it does and where it is</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E4E1D9] text-[#56616A]">
             {filteredItems.map((item) => (
-              <tr key={item.component} className="hover:bg-[#F4F1EA] transition-colors">
-                <td className="py-3 px-3 font-medium text-[#17202A] font-sans">{item.component}</td>
+              <tr key={item.component} className="align-top hover:bg-[#F4F1EA] transition-colors">
+                <td className="py-3 px-3 font-medium text-[#17202A] font-sans">
+                  {item.component}
+                  <span className="block pt-0.5 font-normal text-[11px] text-[#56616A]">
+                    {item.scope}
+                  </span>
+                </td>
                 <td className="py-3 px-3 whitespace-nowrap">
                   <span
                     className={`inline-flex items-center px-2 py-0.5 rounded-[2px] border text-[10.5px] font-mono font-medium ${getBadgeStyle(
@@ -119,13 +119,12 @@ export function ImplementationStatusSection() {
                     {item.categoryLabel}
                   </span>
                 </td>
-                <td className="py-3 px-3 font-mono text-[11px] text-[#17202A] whitespace-nowrap">
-                  {item.scope}
+                <td className="py-3 px-3 text-xs leading-relaxed">
+                  {item.notes}
+                  <span className="block pt-1 font-mono text-[11px] text-[#376A9B] break-all">
+                    {item.evidence}
+                  </span>
                 </td>
-                <td className="py-3 px-3 font-mono text-[11px] text-[#376A9B] whitespace-nowrap">
-                  {item.evidence}
-                </td>
-                <td className="py-3 px-3 text-xs leading-relaxed max-w-xs">{item.notes}</td>
               </tr>
             ))}
           </tbody>

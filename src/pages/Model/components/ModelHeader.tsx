@@ -65,8 +65,7 @@ export function ModelHeader() {
           Methodology
         </h1>
         <p className="text-sm text-[#56616A] leading-relaxed max-w-xl">
-          Unsupervised representation, continuous manifold learning, and statistical deviation
-          isolation in high-cadence radio astronomy.
+          How AETHON searches an observation, and what its results can and cannot tell you.
         </p>
       </div>
 
@@ -82,10 +81,9 @@ export function ModelHeader() {
           force uncataloged phenomena into predefined taxonomy. AETHON operates under a different
           assumption:{' '}
           <strong className="text-[#376A9B] font-semibold">
-            “Does this observation fit our baseline understanding?”
+            “What here differs from the rest of the data?”
           </strong>
-          — mapping the high-dimensional manifold of nominal cosmic background and isolating
-          observations that deviate significantly from expected distributions.
+          It measures what is usual within an observation and picks out the parts that are not.
         </p>
 
         {/* 3 Core Philosophical Pillars: Clean Horizontal Rule Layout */}
@@ -107,21 +105,20 @@ export function ModelHeader() {
             </span>
             <span className="text-sm font-semibold text-[#376A9B] block">“Does this belong?”</span>
             <p className="text-xs text-[#56616A] leading-relaxed">
-              Measures whether an observation departs from the learned manifold of natural
-              astrophysical emissions.
+              Compares each part of an observation with the rest of the same observation.
             </p>
           </div>
 
           <div className="space-y-1.5 md:border-l md:border-[#D6D2C9] md:pl-6">
             <span className="text-[11px] text-[#76828D] font-mono block uppercase tracking-wider">
-              03 · Research Hypothesis
+              03 · Human review
             </span>
             <span className="text-sm font-semibold text-[#17202A] block">
-              Investigating deviation
+              “What could explain it?”
             </span>
             <p className="text-xs text-[#56616A] leading-relaxed">
-              Surfaces coherent non-terrestrial signals that deviate from both cataloged emitters
-              and local interference.
+              Rules and ON/OFF pointings sort out likely interference. A person decides about the
+              rest.
             </p>
           </div>
         </div>
@@ -130,20 +127,20 @@ export function ModelHeader() {
         <div className="mt-4 p-4 rounded-[2px] border border-[#D6D2C9] bg-[#FAF8F5] text-xs font-mono space-y-2">
           <div className="flex items-center gap-2 text-[#17202A] font-semibold">
             <Cpu className="h-4 w-4 text-[#376A9B]" />
-            <span>Active Scientific Pipeline Detectors</span>
+            <span>Detectors in use</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[#56616A] pt-1">
             <div className="border-l-2 border-[#376A9B] pl-2.5">
               <span className="text-[#17202A] font-semibold block">Baseline Statistics</span>
-              <span>MAD robust dispersion + 3σ thresholding</span>
+              <span>Robust z-score over 11 features per window</span>
             </div>
             <div className="border-l-2 border-[#376A9B] pl-2.5">
               <span className="text-[#17202A] font-semibold block">Isolation Forest</span>
-              <span>100 estimators over 5-D spectral features</span>
+              <span>100 trees over the same 11 features</span>
             </div>
             <div className="border-l-2 border-[#376A9B] pl-2.5">
-              <span className="text-[#3D7D54] font-semibold block">OLS Drift Estimator</span>
-              <span>Linear regression df/dt with analytical variance</span>
+              <span className="text-[#3D7D54] font-semibold block">Drift integration</span>
+              <span>Sums power along straight drift paths</span>
             </div>
           </div>
         </div>

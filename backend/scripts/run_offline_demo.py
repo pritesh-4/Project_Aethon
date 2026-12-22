@@ -239,9 +239,9 @@ def run_offline_demo(output_dir: Path, seed: int = 42) -> dict[str, Any]:
         f"  Priority Score:     {assessment['overall_score']:.1f}/100.0 ({assessment['priority_band'].upper()})"
     )
     print(f"  Scoring Policy:     {assessment['policy_name']} v{assessment['policy_version']}")
-    comp_points = assessment.get("component_contributions", {})
+    comp_points = assessment["component_contributions"]
     print(
-        f"  Component Points:   Anomaly={comp_points.get('anomaly', 0.0):.1f}, Drift={comp_points.get('drift_coherence', 0.0):.1f}"
+        f"  Component Points:   Anomaly={comp_points['anomaly_evidence']:.1f}, Drift={comp_points['doppler_drift']:.1f}"
     )
 
     # Simulated human triage review

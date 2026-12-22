@@ -69,7 +69,7 @@ Relative storage settings such as `DB_PATH` resolve against `backend/`, whatever
 
 ## Scientific integrity rules
 
-From the README, `backend/README.md` and `docs/decisions.md`; several are covered by tests:
+From `backend/README.md` and `docs/decisions.md`; several are covered by tests:
 
 - Missing measurements stay `null` through the API and UI. Never substitute zeros or invented values.
 - Raw observation files and arrays are immutable; transformations return new arrays and are logged.
@@ -83,4 +83,4 @@ The frontend deploys to Vercel. `vercel.json` rewrites everything except `/api/`
 ## Project conventions and docs
 
 - Commits use `type(scope): description`. Goals and scope are in `docs/goals.md`, design decisions in `docs/decisions.md`.
-- `README.md` and `backend/README.md` are partly out of date; trust the code. The README still describes an old palette, transformer and latent-space components that were not built, and the pipeline from before `pipeline/` existed.
+- `docs/goals.md` lists aims, not finished features. The About page (`src/pages/About/data/dossierData.ts`) and the READMEs state what works and quote benchmark results; update them when the detectors or scoring change.

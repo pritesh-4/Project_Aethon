@@ -63,8 +63,8 @@ def run_smoke_test(api_base_url: str, frontend_origin: str) -> bool:
         status, headers, body = make_request(health_url)
         if status == 200:
             payload = json.loads(body.decode("utf-8"))
-            if payload.get("status") == "ok":
-                print("  [PASS] Backend healthy (status='ok')")
+            if payload.get("status") == "healthy":
+                print("  [PASS] Backend healthy (status='healthy')")
                 checks_passed += 1
             else:
                 print(f"  [FAIL] Unexpected status payload: {payload}")

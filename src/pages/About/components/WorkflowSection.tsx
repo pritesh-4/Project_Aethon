@@ -2,72 +2,66 @@ export function WorkflowSection() {
   const WORKFLOW_STEPS = [
     {
       step: '01',
-      title: 'Select or Ingest Observation',
+      title: 'Import an observation',
       route: '/discover or /archive',
       action:
-        'Load calibrated radio telemetry file (.fil, .h5, .fits) or select an active telescope session.',
+        'Upload a .fil, .h5 or .fits file, import one from the Breakthrough Listen archive, or load a demo.',
     },
     {
       step: '02',
-      title: 'Inspect Baseline Signal Quality',
+      title: 'Look at the data',
       route: '/observatory',
-      action:
-        'Examine dual-band frequency waterfall, ambient background SNR, and receiver lock indicators.',
+      action: 'Check the spectrum and the metadata of the stored observation.',
     },
     {
       step: '03',
-      title: 'Configure Screening Parameters',
+      title: 'Start the analysis',
       route: '/discover',
       action:
-        'Set minimum persistence threshold, maximum drift rate search bound (df/dt), and RFI mask tier.',
+        'The server scans the whole file. The page shows the progress, and you can cancel or leave.',
     },
     {
       step: '04',
-      title: 'Execute Anomaly Discovery Run',
+      title: 'Follow the results',
       route: '/discover',
       action:
-        'Run pipeline to evaluate reconstruction residuals and latent manifold density across all channels.',
+        'See what each stage found: detections, drift rates and matches with interference rules.',
     },
     {
       step: '05',
-      title: 'Review Candidate Ledger',
+      title: 'Go through the candidates',
       route: '/candidates',
-      action:
-        'Filter high-priority candidate outliers by composite score, signal-to-noise ratio, and review state.',
+      action: 'Sort and filter by score, signal strength and review state.',
     },
     {
       step: '06',
-      title: 'Open Candidate Dossier',
+      title: 'Open a candidate',
       route: '/analysis/:id',
-      action: 'Examine detailed multi-stage decomposition of the anomalous candidate signal.',
+      action: 'See its spectrogram and how its score came about.',
     },
     {
       step: '07',
-      title: 'Evaluate Scientific Evidence',
+      title: 'Check the evidence',
       route: '/analysis/:id',
-      action:
-        'Inspect high-resolution waterfall spectrogram, cross-sectional spectral slice, and demodulated audio.',
+      action: 'Compare the drift rate and its uncertainty, the persistence and the data quality.',
     },
     {
       step: '08',
-      title: 'Audit Technical Parameters',
-      route: '/analysis/:id',
-      action:
-        'Examine topocentric drift trajectory, multi-beam spatial null status, and catalog cross-matches.',
+      title: 'Compare ON and OFF',
+      route: '/cadence',
+      action: 'Search the pointings away from the target for the same signal.',
     },
     {
       step: '09',
-      title: 'Record Scientific Review Verdict',
+      title: 'Record a decision',
       route: '/analysis/:id',
-      action:
-        'Log disposition: Confirmed Candidate (requires follow-up), Known RFI / Artifact, or Inconclusive.',
+      action: 'Choose a review state and give a reason. The history is kept.',
     },
     {
       step: '10',
-      title: 'Preserve Cryptographic Provenance',
-      route: '/archive',
-      action:
-        'Commit candidate ledger state with timestamp, reviewer sign-off, and exportable JSON/FITS metadata.',
+      title: 'Export the dossier',
+      route: '/analysis/:id',
+      action: 'Download the evidence, score and review history as JSON or PDF.',
     },
   ];
 
@@ -79,7 +73,7 @@ export function WorkflowSection() {
           13 / Investigator Workflow & Interface Design
         </div>
         <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#17202A] tracking-tight">
-          Ten-Step Scientific Investigation Lifecycle
+          From a File to a Decision
         </h2>
         <p className="text-xs text-[#7E8B96] font-mono">
           How the AETHON interface translates computational anomaly metrics into structured

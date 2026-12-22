@@ -58,7 +58,7 @@ const SCENES: NarrativeScene[] = [
     end: 0.75,
     kicker: 'Spectral deviation',
     headline: "What doesn't fit?",
-    body: 'A single trace departs from the learned distribution. While known carriers fade, one anomalous drift persists.',
+    body: 'A single trace differs from everything around it. While known carriers fade, one anomalous drift persists.',
   },
   {
     id: 'method',

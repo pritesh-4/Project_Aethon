@@ -9,9 +9,7 @@ export function ExecutiveSummarySection() {
         <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#17202A] tracking-tight">
           Scientific Mission & Conceptual Thesis
         </h2>
-        <p className="text-xs text-[#7E8B96] font-mono">
-          Core thesis, scientific mission, and end-to-end conceptual discovery pipeline.
-        </p>
+        <p className="text-xs text-[#7E8B96] font-mono">What AETHON does and why.</p>
       </div>
 
       {/* Prose Narrative */}
@@ -46,21 +44,16 @@ export function ExecutiveSummarySection() {
           <span className="font-mono text-xs bg-[#EAE7E0] px-1 py-0.5 rounded-[2px] text-[#17202A]">
             "Which known category does this match?"
           </span>
-          , AETHON models the statistical manifold of nominal cosmic observations and asks{' '}
+          , AETHON measures what is usual within an observation and asks{' '}
           <span className="font-mono text-xs bg-[#EAE7E0] px-1 py-0.5 rounded-[2px] text-[#17202A]">
-            "Does this observation depart significantly from the learned distribution of expected
-            sky and instrumental states?"
+            "What here differs from the rest of the data?"
           </span>
         </p>
 
         <p>
-          Within this architecture, machine learning acts strictly as a high-throughput
-          prioritization instrument. The algorithm constructs compact spectrotemporal latent
-          embeddings, computes reconstruction residuals and manifold density metrics, and ranks
-          anomalies against spatial and Doppler-drift constraints. Crucially, the system does not
-          declare scientific discovery autonomously. Human astrophysicists retain total authority
-          over candidate verification, multi-frequency cross-checks, and independent observatory
-          replication.
+          Machine learning only helps to set priorities here. Three detectors search the whole file,
+          and rules and an ON/OFF comparison pick out likely interference. AETHON never declares a
+          discovery. A person reviews each candidate, and other telescopes would have to confirm it.
         </p>
       </div>
 
@@ -68,58 +61,54 @@ export function ExecutiveSummarySection() {
       <figure className="my-8 p-5 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[3px] space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono border-b border-[#E4E1D9] pb-2.5">
           <span className="font-semibold text-[#17202A]">
-            FIGURE 01 — End-to-End Conceptual Discovery Pipeline
+            FIGURE 01 — From file to reviewed candidate
           </span>
           <span className="px-2 py-0.5 rounded-[2px] bg-[#EAE7E0] text-[#56616A] text-[10px]">
-            STATUS: CONCEPTUAL ARCHITECTURE
+            IMPLEMENTED
           </span>
         </div>
 
         {/* Pipeline Diagram Flow */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1 text-center">
-          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between h-28">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-center">
+          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
             <span className="font-mono text-[10px] text-[#7E8B96]">01. INPUT</span>
-            <span className="font-semibold text-xs text-[#17202A]">Observational Stream</span>
-            <span className="text-[10px] text-[#56616A]">Raw voltages / Dynamic spectra</span>
+            <span className="font-semibold text-xs text-[#17202A]">Observation file</span>
+            <span className="text-[10px] text-[#56616A]">.fil, .h5 or .fits</span>
           </div>
 
-          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between h-28">
-            <span className="font-mono text-[10px] text-[#7E8B96]">02. EMBED</span>
-            <span className="font-semibold text-xs text-[#17202A]">Spectrotemporal Matrix</span>
-            <span className="text-[10px] text-[#56616A]">Time × Freq patches in R^512</span>
+          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
+            <span className="font-mono text-[10px] text-[#7E8B96]">02. SCAN</span>
+            <span className="font-semibold text-xs text-[#17202A]">Overlapping tiles</span>
+            <span className="text-[10px] text-[#56616A]">Power by time and frequency</span>
           </div>
 
-          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between h-28">
-            <span className="font-mono text-[10px] text-[#7E8B96]">03. MODEL</span>
-            <span className="font-semibold text-xs text-[#17202A]">Normality Manifold</span>
-            <span className="text-[10px] text-[#56616A]">Learned baseline sky topology</span>
+          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
+            <span className="font-mono text-[10px] text-[#7E8B96]">03. DETECT</span>
+            <span className="font-semibold text-xs text-[#17202A]">Three detectors</span>
+            <span className="text-[10px] text-[#56616A]">z-score, forest, drift paths</span>
           </div>
 
-          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between h-28">
-            <span className="font-mono text-[10px] text-[#7E8B96]">04. DETECT</span>
-            <span className="font-semibold text-xs text-[#17202A]">Anomaly Estimation</span>
-            <span className="text-[10px] text-[#56616A]">Residual & density outlier score</span>
+          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
+            <span className="font-mono text-[10px] text-[#7E8B96]">04. CHECK</span>
+            <span className="font-semibold text-xs text-[#17202A]">Interference</span>
+            <span className="text-[10px] text-[#56616A]">Rules and ON/OFF test</span>
           </div>
 
-          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between h-28">
+          <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
             <span className="font-mono text-[10px] text-[#7E8B96]">05. RANK</span>
             <span className="font-semibold text-xs text-[#17202A]">Candidate Scoring</span>
-            <span className="text-[10px] text-[#56616A]">RFI penalties & drift coherence</span>
+            <span className="text-[10px] text-[#56616A]">Evidence adds up to 0–100</span>
           </div>
 
-          <div className="p-3 bg-[#376A9B]/10 border border-[#376A9B]/30 rounded-[2px] flex flex-col justify-between h-28">
+          <div className="p-3 bg-[#376A9B]/10 border border-[#376A9B]/30 rounded-[2px] flex flex-col justify-between gap-1 min-h-24">
             <span className="font-mono text-[10px] text-[#376A9B] font-semibold">06. ACTION</span>
             <span className="font-semibold text-xs text-[#17202A]">Human Review</span>
-            <span className="text-[10px] text-[#376A9B]">Astrophysicist verification</span>
+            <span className="text-[10px] text-[#376A9B]">A person decides</span>
           </div>
         </div>
 
         <figcaption className="text-xs text-[#7E8B96] leading-relaxed pt-2 border-t border-[#E4E1D9]">
-          <strong className="text-[#56616A]">Lifecycle Summary:</strong> Observational telemetry is
-          channelized and encoded into a continuous latent space. Deviations from the learned
-          baseline distribution trigger multi-parameter candidate ranking. Flagged events are
-          elevated to astronomers inside the interactive AETHON workspace with complete
-          spectrotemporal provenance.
+          Every step runs on the server and is stored with its settings, so a run can be repeated.
         </figcaption>
       </figure>
     </section>

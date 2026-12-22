@@ -4,73 +4,73 @@ export function RoadmapSection() {
   const PHASES = [
     {
       num: 'PHASE 01',
-      title: 'Interactive Research Workspace & UI Architecture',
-      desc: 'Complete React 19 / TypeScript interactive console: real-time telemetry inspection, analysis dossiers, and candidate review ledgers.',
+      title: 'Research workspace',
+      desc: 'Pages for observations, candidates, analysis and review.',
       status: 'COMPLETED',
       statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
       isDone: true,
     },
     {
       num: 'PHASE 02',
-      title: 'Native Astronomical File Ingestion Stack',
-      desc: 'Bounded readers for SIGPROC (.fil), Breakthrough Listen HDF5 (.h5) and radio FITS (.fits) observations.',
+      title: 'File import',
+      desc: 'Block-wise readers for .fil, .h5 and radio .fits files.',
       status: 'COMPLETED',
       statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
       isDone: true,
     },
     {
       num: 'PHASE 03',
-      title: 'Digital Signal Preprocessing & Bandpass Normalization',
-      desc: 'GPU-accelerated polyphase filterbank channelization (CuPy) with real-time running median background whitening.',
-      status: 'TARGET ARCHITECTURE',
-      statusClass: 'bg-[#C19348]/15 text-[#916B2E] border-[#C19348]/30',
-      isDone: false,
-    },
-    {
-      num: 'PHASE 04',
-      title: 'Self-Supervised Spectrogram Representation Model',
-      desc: 'Masked autoencoder architecture trained on public Green Bank and Parkes survey archives to learn baseline cosmic manifolds.',
-      status: 'RESEARCH TARGET',
-      statusClass: 'bg-[#C19348]/15 text-[#916B2E] border-[#C19348]/30',
-      isDone: false,
-    },
-    {
-      num: 'PHASE 05',
-      title: 'Reconstruction Residual & Latent Density Scoring',
-      desc: 'Calibration of statistical anomaly metrics combining pixel-level reconstruction errors with k-NN latent cluster distances.',
-      status: 'PLANNED',
-      statusClass: 'bg-[#7E8B96]/15 text-[#4E5862] border-[#7E8B96]/30',
-      isDone: false,
-    },
-    {
-      num: 'PHASE 06',
-      title: 'Drift Integration & ON/OFF Comparison',
-      desc: 'Power summed along straight drift paths, and a search for each signal in pointings away from the target. Multi-beam coincidence is still open.',
+      title: 'Whole-file analysis on the server',
+      desc: 'Overlapping tiles, background runs, progress, cancel and restart.',
       status: 'COMPLETED',
       statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
       isDone: true,
     },
     {
-      num: 'PHASE 07',
-      title: 'Empirical Synthetic Injection Benchmarking',
-      desc: 'Rigorous validation against controlled synthetic signals injected into real survey noise; publication of recovery curves.',
+      num: 'PHASE 04',
+      title: 'Drift integration and ON/OFF comparison',
+      desc: 'Power summed along straight drift paths, and a search for each signal away from the target.',
+      status: 'COMPLETED',
+      statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
+      isDone: true,
+    },
+    {
+      num: 'PHASE 05',
+      title: 'Benchmark on simulated noise',
+      desc: 'Synthetic signals with known positions; the results are in the evaluation chapter.',
+      status: 'COMPLETED',
+      statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
+      isDone: true,
+    },
+    {
+      num: 'PHASE 06',
+      title: 'Benchmark on real recordings',
+      desc: 'Signals added to telescope data, with recovery by strength and drift.',
       status: 'PLANNED',
-      statusClass: 'bg-[#7E8B96]/15 text-[#4E5862] border-[#7E8B96]/30',
+      statusClass: 'bg-[#C19348]/15 text-[#916B2E] border-[#C19348]/30',
+      isDone: false,
+    },
+    {
+      num: 'PHASE 07',
+      title: 'Automatic look-alike search',
+      desc: 'Find related signals at other frequencies, the step that explained blc1.',
+      status: 'PLANNED',
+      statusClass: 'bg-[#C19348]/15 text-[#916B2E] border-[#C19348]/30',
       isDone: false,
     },
     {
       num: 'PHASE 08',
-      title: 'Live Observatory Stream Ingestion & Pilot Campaigns',
-      desc: 'Direct socket streaming trials in partnership with active radio telescope facilities during dedicated sky surveys.',
-      status: 'FUTURE COLLABORATION',
-      statusClass: 'bg-[#7E8B96]/15 text-[#4E5862] border-[#7E8B96]/30',
+      title: 'A learned model that helps',
+      desc: 'A model has to beat the simple detectors on the benchmark before it is switched on.',
+      status: 'PLANNED',
+      statusClass: 'bg-[#C19348]/15 text-[#916B2E] border-[#C19348]/30',
       isDone: false,
     },
     {
       num: 'PHASE 09',
-      title: 'Distributed Multi-Observatory Follow-up Network',
-      desc: 'Standardized VOEvent trigger generation for coordinating optical and radio cross-pointing replication within minutes of detection.',
-      status: 'FUTURE COLLABORATION',
+      title: 'Work with observatories',
+      desc: 'Live data and follow-up observations would need a partner.',
+      status: 'FUTURE',
       statusClass: 'bg-[#7E8B96]/15 text-[#4E5862] border-[#7E8B96]/30',
       isDone: false,
     },
@@ -84,12 +84,9 @@ export function RoadmapSection() {
           14 / Research Roadmap
         </div>
         <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#17202A] tracking-tight">
-          Nine-Phase Development Trajectory
+          What Is Done and What Is Open
         </h2>
-        <p className="text-xs text-[#7E8B96] font-mono">
-          Structured roadmap from client-side prototype to distributed multi-observatory
-          coordination.
-        </p>
+        <p className="text-xs text-[#7E8B96] font-mono">Nine steps; the first five are complete.</p>
       </div>
 
       {/* Roadmap Phase Timeline */}

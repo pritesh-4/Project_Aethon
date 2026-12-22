@@ -10,7 +10,7 @@ import { ResearchQuestionsSection } from './components/ResearchQuestionsSection.
 import { ScientificBasisSection } from './components/ScientificBasisSection.tsx';
 import { SystemArchitectureSection } from './components/SystemArchitectureSection.tsx';
 import { SignalProcessingSection } from './components/SignalProcessingSection.tsx';
-import { RepresentationLearningSection } from './components/RepresentationLearningSection.tsx';
+import { DetectorsSection } from './components/DetectorsSection.tsx';
 import { CandidateScoringSection } from './components/CandidateScoringSection.tsx';
 import { EvaluationStrategySection } from './components/EvaluationStrategySection.tsx';
 import { LimitationsSection } from './components/LimitationsSection.tsx';
@@ -77,7 +77,7 @@ export default function AboutPage() {
           <TableOfContents activeSectionId={activeSectionId} />
 
           {/* Center Column: Primary Reading Body */}
-          <main className="flex-1 min-w-0 max-w-3xl xl:max-w-4xl space-y-16">
+          <main className="w-full flex-1 min-w-0 max-w-3xl xl:max-w-4xl space-y-16">
             <ExecutiveSummarySection />
             <ImplementationStatusSection />
             <TheProblemSection />
@@ -85,7 +85,7 @@ export default function AboutPage() {
             <ScientificBasisSection />
             <SystemArchitectureSection />
             <SignalProcessingSection />
-            <RepresentationLearningSection />
+            <DetectorsSection />
             <CandidateScoringSection />
             <EvaluationStrategySection />
             <LimitationsSection />

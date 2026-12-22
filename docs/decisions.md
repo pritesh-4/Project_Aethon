@@ -48,3 +48,21 @@
 - **Context:** Live technical evaluations and peer demonstrations cannot tolerate external API timeouts or slow multi-gigabyte downloads.
 - **Decision:** Bundle and cache sample GBT/Parkes filterbank slices and precomputed results locally, enabling 100% offline execution of the 3-minute rehearsed presentation.
 - **Consequences:** Guaranteed sub-second responsiveness and zero presentation failure risk.
+
+---
+
+## ADR-006: Whole-File Analysis on the Server
+
+- **Date:** 2026-12-22
+- **Context:** The browser drove the analysis stage by stage and only covered the start of a file. Two of the detectors flagged up to 30% of pure noise.
+- **Decision:** The server scans the whole file in overlapping tiles as a background run. Thresholds are set on pure noise. Drift integration is added as a third detector.
+- **Consequences:** Results no longer depend on an open browser tab, and false alarms are rare. The faintest signals are missed more often than before. The backend has to stay a single process.
+
+---
+
+## ADR-007: What the Case Study and the Neural Networks Are Used For
+
+- **Date:** 2026-12-22
+- **Context:** ADR-003 planned to use the blc1 recording, and ADR-004 planned a CNN score.
+- **Decision:** The case study uses simulated data modelled on the published papers and says so. The CNN takes no part in scoring, and the autoencoder is off by default because it found none of the benchmark signals.
+- **Consequences:** No large download is needed. The third tier of ADR-004 stays empty until a model beats the simple detectors on the benchmark.

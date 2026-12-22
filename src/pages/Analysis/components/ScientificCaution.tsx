@@ -7,7 +7,7 @@ export function ScientificCaution() {
   const cautions = [
     {
       heading: 'Statistical deviance ≠ discovery',
-      body: 'Outlier detection indicates departure from learned background distributions. An anomaly is mathematical deviation, not proof of artificial origin or physical singularity.',
+      body: 'An anomaly differs from the rest of the observation. That does not prove an artificial origin.',
     },
     {
       heading: 'Model confidence ≠ empirical proof',

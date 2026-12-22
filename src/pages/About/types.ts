@@ -18,8 +18,7 @@ export interface ArchitectureStage {
   operation: string;
   output: string;
   purpose: string;
-  status:
-    'Implemented (Frontend Prototype)' | 'Target Backend Architecture' | 'Planned Integration';
+  status: string;
 }
 
 export interface CandidateLifecycleStage {
@@ -34,12 +33,7 @@ export interface DataFormatSpec {
   extension: string;
   name: string;
   role: string;
-  status:
-    | 'Prototype Simulated'
-    | 'Target Native Support'
-    | 'Interchange Only'
-    | 'Future Roadmap (Not Ingestible)'
-    | 'Interchange Only (Not Ingestible)';
+  status: 'Supported' | 'Export only';
   strengths: string;
   caveat: string;
 }
