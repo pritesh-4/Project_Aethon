@@ -357,6 +357,75 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     }
   });
 
+  test('Journey H: landing film -> last frame -> open the app', async (t: TestContext) => {
+    if (skipIfSetupFailed(t)) return;
+    assert.ok(browser, 'Browser must be initialized');
+    if (!browser) return;
+    const page: Page = await browser.newPage();
+    page.setDefaultTimeout(60000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    try {
+      await page.goto(`${FRONTEND_URL}/`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.loader.done').waitFor({ state: 'attached' });
+      assert.equal(await page.locator('.stage canvas').count(), 1, 'the film draws in one canvas');
+
+      const lastFrame = page.locator('.end');
+      assert.equal(await lastFrame.isVisible(), false);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await lastFrame.getByRole('heading', { name: 'AETHON' }).waitFor();
+      assert.deepEqual(await lastFrame.getByRole('link').allInnerTexts(), [
+        'Open the app',
+        'GitHub',
+      ]);
+
+      await page.getByRole('button', { name: 'Credits' }).click();
+      await page.getByRole('dialog').getByRole('link', { name: 'CC BY-SA 4.0' }).waitFor();
+      await page.getByRole('button', { name: 'Close' }).click();
+
+      await lastFrame.getByRole('link', { name: 'Open the app' }).click();
+      await page.getByRole('heading', { name: 'Observatory' }).first().waitFor();
+      assert.equal(new URL(page.url()).pathname, '/observatory');
+      const left = await page.evaluate(async () => {
+        let frames = 0;
+        const request = window.requestAnimationFrame;
+        window.requestAnimationFrame = (callback) => {
+          frames++;
+          return request.call(window, callback);
+        };
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        window.requestAnimationFrame = request;
+        return { scroll: window.scrollY, films: document.querySelectorAll('.film').length, frames };
+      });
+      assert.equal(left.scroll, 0, 'the app opens at the top of the page');
+      assert.equal(left.films, 0);
+      assert.ok(left.frames < 10, `the film must stop drawing, saw ${left.frames} frames`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('Journey I: landing page without WebGL -> still image and full text', async (t: TestContext) => {
+    if (skipIfSetupFailed(t)) return;
+    assert.ok(browser, 'Browser must be initialized');
+    if (!browser) return;
+    const page: Page = await browser.newPage({ reducedMotion: 'reduce' });
+    page.setDefaultTimeout(60000);
+    try {
+      await page.addInitScript(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+      await page.goto(`${FRONTEND_URL}/`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.film.still .loader.done').waitFor({ state: 'attached' });
+      assert.equal(await page.locator('.stage canvas').count(), 0);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.getByRole('link', { name: 'Open the app' }).waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
   test('Journey D: Public archive browser -> format validation -> disabled unsupported import', async (t: TestContext) => {
     if (skipIfSetupFailed(t)) return;
     assert.ok(browser, 'Browser must be initialized');

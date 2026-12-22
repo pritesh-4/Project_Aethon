@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from 'react-router';
+import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { Toaster } from 'sonner';
 import { AppShell } from '@/components/navigation/AppShell.tsx';
 
@@ -11,6 +11,7 @@ export function AppLayout() {
     return (
       <div className="min-h-screen bg-[#0D141A] text-[#E3EBF2] flex flex-col font-sans selection:bg-[#376A9B]/30 selection:text-[#E3EBF2]">
         <Outlet />
+        <ScrollRestoration />
         <Toaster
           theme="dark"
           position="bottom-right"
@@ -35,6 +36,7 @@ export function AppLayout() {
       <AppShell>
         <Outlet />
       </AppShell>
+      <ScrollRestoration />
       <Toaster
         theme="light"
         position="bottom-right"
