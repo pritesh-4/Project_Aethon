@@ -163,7 +163,7 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     scope: 'Backend Ingestion & Screening Service',
     evidence: 'src/pages/Discover/*',
     notes:
-      'Accepts .fil and .fits; parses spectral payloads and coordinates backend screening and anomaly detection runs.',
+      'Accepts .fil, .h5 and .fits; parses spectral payloads and coordinates backend screening and anomaly detection runs.',
   },
   {
     component: 'Observational Archive & Branch Ledger',
@@ -235,7 +235,7 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
     number: '01',
     name: 'Observational Ingestion',
     layer: 'Observational',
-    input: 'Dual-polarization baseband voltage stream or scientific file (.fil, .fits)',
+    input: 'Dual-polarization baseband voltage stream or scientific file (.fil, .h5, .fits)',
     operation: 'Packet reassembly, bit unpack, header parsing, and metadata validation',
     output: 'Calibrated time-series voltage / power frames with telescope pointings',
     purpose: 'Standardizes disparate radio telescope backends into an analysis-ready stream.',
@@ -508,14 +508,14 @@ export const EVALUATION_BASELINES: EvaluationBaseline[] = [
 export const SCIENTIFIC_REFERENCES: ReferenceItem[] = [
   {
     id: 1,
-    authors: 'Sheikh, S. Z., Smith, S., Siemens, M., et al.',
+    authors: 'Sheikh, S. Z., et al.',
     year: 2021,
     title:
-      'Analysis of the Breakthrough Listen candidate signal BLC1 with a microwave optical link',
-    venue: 'Nature Astronomy, 5(11), 1153–1162',
+      'Analysis of the Breakthrough Listen signal of interest blc1 with a technosignature verification framework',
+    venue: 'Nature Astronomy, 5, 1153',
     doiOrUrl: 'https://doi.org/10.1038/s41550-021-01508-8',
     relevance:
-      'Authoritative case study demonstrating how an apparent narrowband drifting candidate (BLC1) was ultimately traced to complex terrestrial intermodulation interference during rigorous verification.',
+      'Shows how a narrow drifting signal that passed the automated tests was traced to local interference.',
   },
   {
     id: 2,
@@ -529,25 +529,25 @@ export const SCIENTIFIC_REFERENCES: ReferenceItem[] = [
   },
   {
     id: 3,
-    authors: 'Price, D. C., Croft, S., Enriquez, J. E., et al.',
+    authors: 'Lebofsky, M., Croft, S., Siemion, A. P. V., et al.',
     year: 2019,
     title:
-      'The Breakthrough Listen Search for Intelligent Life: Wideband Data Ingestion and Analysis with BLIMPY',
-    venue: 'The Astronomical Journal, 157(3), 122',
-    doiOrUrl: 'https://doi.org/10.3847/1538-3881/aaff5a',
+      'The Breakthrough Listen Search for Intelligent Life: Public Data, Formats, Reduction, and Archiving',
+    venue: 'Publications of the Astronomical Society of the Pacific, 131(1006), 124505',
+    doiOrUrl: 'https://doi.org/10.1088/1538-3873/ab3e82',
     relevance:
-      'Defines modern high-cadence astronomical data structures (HDF5 and SIGPROC filterbanks) and standard wideband waterfall search conventions.',
+      'Describes the public data products and file formats of Breakthrough Listen that AETHON reads.',
   },
   {
     id: 4,
-    authors: 'Margot, J.-L., Greenberg, A. H., Pinchuk, P., et al.',
-    year: 2021,
+    authors: 'Margot, J.-L., et al.',
+    year: 2018,
     title:
-      'A Search for Technosignatures around 821 Stars with the Green Bank Telescope at 1.15–1.73 GHz',
-    venue: 'The Astronomical Journal, 161(2), 55',
-    doiOrUrl: 'https://doi.org/10.3847/1538-3881/abd3a7',
+      'A Search for Technosignatures from 14 Planetary Systems in the Kepler Field with the Green Bank Telescope at 1.15–1.73 GHz',
+    venue: 'The Astronomical Journal, 155(5), 209',
+    doiOrUrl: 'https://doi.org/10.3847/1538-3881/aabb03',
     relevance:
-      'Details Doppler drift search parameters, spatial on-off spatial confirmation procedures, and statistical candidate pruning algorithms.',
+      'A narrowband drift search with the Green Bank Telescope, the kind of search that the drift stage of AETHON performs.',
   },
   {
     id: 5,

@@ -27,7 +27,7 @@ class PublicDatasetStatusResponse(BaseModel):
         description="Maximum permissible import byte size (default 80 MiB)",
     )
     supported_file_types: list[str] = Field(
-        default_factory=lambda: ["filterbank", ".fil", "FITS", ".fits"],
+        default_factory=lambda: ["filterbank", ".fil", "HDF5", ".h5", "FITS", ".fits"],
         description="File formats supported for direct ingestion into AETHON",
     )
     message: str | None = Field(

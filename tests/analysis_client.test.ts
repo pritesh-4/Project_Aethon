@@ -10,6 +10,7 @@ import {
   regionBox,
   viewAround,
 } from '../src/lib/candidates.ts';
+import { groupProblem, hitState, pointingRows } from '../src/lib/cadence.ts';
 import { followRun, stageOf } from '../src/lib/runs.ts';
 import { intensityRange } from '../src/lib/spectrogram.ts';
 import { toRunConfig } from '../src/pages/Discover/utils.ts';
@@ -17,6 +18,8 @@ import {
   CandidateSchema,
   type AnalysisRun,
   type ApiErrorPayload,
+  type CadenceHit,
+  type CadencePointing,
   type Candidate,
 } from '../src/types/schemas.ts';
 
@@ -215,4 +218,62 @@ test('one bright spike does not set the colour scale', () => {
   values[4][4] = null;
   assert.deepEqual(intensityRange(values), { low: 0, high: 9 });
   assert.equal(intensityRange([[null]]), null);
+});
+
+const HIT: CadenceHit = {
+  observation_id: 'a',
+  is_detected: false,
+  snr: null,
+  drift_rate_hz_per_s: null,
+  center_freq_hz: null,
+  expected_snr: 9,
+  snr_threshold: 5,
+  unusable_reason: null,
+};
+const POINTINGS: CadencePointing[] = (['ON', 'OFF'] as const).map((pointing_type, i) => ({
+  observation_id: 'ab'[i],
+  pointing_type,
+  source_name: `S${i}`,
+  start_mjd: 59000 + i,
+  start_time_utc: null,
+}));
+
+test('a pointing that could not show the signal is not reported as an absence', () => {
+  const unusable = { ...HIT, observation_id: 'b', unusable_reason: 'Outside the band.' };
+  assert.equal(hitState(HIT), 'absent');
+  assert.equal(hitState({ ...HIT, is_detected: true }), 'seen');
+  assert.equal(hitState(unusable), 'not_counted');
+  assert.deepEqual(pointingRows(POINTINGS, [HIT, unusable]), [
+    ['1. ON S0', 'Not seen (expected 9.0 σ)'],
+    ['2. OFF S1', 'Not counted. Outside the band.'],
+  ]);
+});
+
+test('only an analysed ON observation and an OFF observation can be compared', () => {
+  const observations: { id: string; last_analyzed_at?: string | null }[] = [
+    { id: 'a', last_analyzed_at: null },
+    { id: 'b' },
+  ];
+  assert.match(groupProblem({ a: 'ON' }, observations) ?? '', /one ON and one OFF/);
+  assert.match(groupProblem({ a: 'ON', b: 'OFF' }, observations) ?? '', /not been analysed/);
+  observations[0] = { id: 'a', last_analyzed_at: '2026-01-01T00:00:00Z' };
+  assert.equal(groupProblem({ a: 'ON', b: 'OFF' }, observations), null);
+});
+
+test('the ON/OFF result is read from the evidence, and is null when the test was not made', () => {
+  assert.equal(candidateFacts(candidateWith([])).cadence, null);
+  const { cadence } = candidateFacts(
+    candidateWith([
+      {
+        evidence_type: 'cadence',
+        scores_or_parameters: {
+          disposition_recommendation: 'LIKELY_RFI',
+          pointings: POINTINGS,
+          hits: [HIT],
+        },
+      },
+    ])
+  );
+  assert.equal(cadence?.result.disposition_recommendation, 'LIKELY_RFI');
+  assert.equal(cadence?.hits.length, 1);
 });

@@ -4,9 +4,10 @@ Implements canonical multi-beam / multi-epoch cadence verification (e.g. ABACAD)
 - Pointing A: Target of interest (ON-target beam)
 - Pointings B, C, D: Off-target reference beams pointing at nearby comparison sky positions.
 
-A bona fide localized celestial source must be detected in ON-target pointings and absent
-in OFF-target pointings. Signals persisting in OFF-target pointings enter the telescope via
-sidelobes, local oscillators, or terrestrial transmitters and are flagged as RFI.
+A signal from the target must appear in ON-target pointings and be absent from OFF-target
+pointings. Signals persisting in OFF-target pointings enter the telescope via sidelobes, local
+oscillators, or terrestrial transmitters and are flagged as RFI. Passing the test proves nothing
+about origin: blc1 passed it and was interference.
 """
 
 from __future__ import annotations
@@ -46,6 +47,15 @@ class CadenceHit(BaseModel):
     center_freq_hz: float | None = Field(
         default=None, description="Measured center frequency in Hz"
     )
+    expected_snr: float | None = Field(
+        default=None, description="SNR an equally strong signal would have in this pointing"
+    )
+    snr_threshold: float | None = Field(
+        default=None, description="SNR needed for a detection in this pointing"
+    )
+    unusable_reason: str | None = Field(
+        default=None, description="Why a missing detection here says nothing about the signal"
+    )
 
 
 class CadenceAnalysisResult(BaseModel):
@@ -68,8 +78,8 @@ class CadenceAnalysisResult(BaseModel):
     on_consistency: float = Field(
         ..., description="Fraction of ON-target observations containing detection [0.0, 1.0]"
     )
-    disposition_recommendation: Literal["CANDIDATE_CONFIRMED", "LIKELY_RFI", "INCONCLUSIVE"] = (
-        Field(..., description="Scientific triage disposition recommendation")
+    disposition_recommendation: Literal["ON_TARGET_ONLY", "LIKELY_RFI", "INCONCLUSIVE"] = Field(
+        ..., description="Scientific triage disposition recommendation"
     )
     score_multiplier: float = Field(
         ..., description="Score scaling factor applied to candidate priority score [0.0, 1.0]"
@@ -93,7 +103,7 @@ def evaluate_cadence_sequence(
         pointings: Ordered list of telescope pointings (e.g. ABACAD sequence).
         hits: Detection hits mapped to the corresponding observation IDs.
         min_on_consistency: Minimum fraction of ON-target pointings required
-            for candidate confirmation.
+            for an on-target-only result.
 
     Returns:
         CadenceAnalysisResult: Structured evaluation with explainable downgrade rationale.
@@ -161,16 +171,16 @@ def evaluate_cadence_sequence(
 
     explanations: list[str] = []
 
-    disposition: Literal["CANDIDATE_CONFIRMED", "LIKELY_RFI", "INCONCLUSIVE"] = "INCONCLUSIVE"
+    disposition: Literal["ON_TARGET_ONLY", "LIKELY_RFI", "INCONCLUSIVE"] = "INCONCLUSIVE"
     multiplier = 0.50
 
     if total_off == 0:
         # No OFF pointings available
         disposition = "INCONCLUSIVE"
-        multiplier = 0.70
+        multiplier = 1.0  # a test that could not be made is no evidence against the signal
         explanations.append(
-            f"Observation cadence '{pattern}' lacks off-target reference pointings; "
-            "spatial localization cannot be verified."
+            f"Cadence '{pattern}' has no usable off-target pointing, so the ON/OFF test could "
+            "not be made. The score is unchanged."
         )
     elif persists_in_off:
         # Signal detected in off-target pointing: classic RFI signature!
@@ -193,13 +203,13 @@ def evaluate_cadence_sequence(
         explanations.append(f"Contaminating detections present in reference beams: {off_summary}.")
     elif on_consistency >= min_on_consistency and det_on > 0:
         # Consistent in ON pointings, strictly absent in OFF pointings!
-        disposition = "CANDIDATE_CONFIRMED"
+        disposition = "ON_TARGET_ONLY"
         multiplier = 1.0
         explanations.append(
             f"Signal detected in {det_on}/{total_on} ON-target pointings ({target_name}) "
             f"and absent in all {total_off} OFF-target pointings in cadence {pattern}. "
-            "Spatial pointing contrast is consistent with a localized extraterrestrial "
-            "transmitter or celestial source."
+            "This does not show where the signal comes from: interference can start and stop "
+            "in step with the pointings, as it did for blc1."
         )
     elif det_on == 0:
         disposition = "INCONCLUSIVE"

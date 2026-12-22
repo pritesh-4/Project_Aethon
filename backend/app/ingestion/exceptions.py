@@ -26,7 +26,8 @@ class UnsupportedFormatError(IngestionError):
     def __init__(
         self,
         message: str = (
-            "Unsupported observation file format. Supported formats are .fil, .fits, .fit."
+            "Unsupported observation file format. "
+            "Supported formats are .fil, .h5, .hdf5, .fits, .fit."
         ),
         details: dict[str, Any] | None = None,
     ) -> None:

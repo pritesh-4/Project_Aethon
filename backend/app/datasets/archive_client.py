@@ -492,11 +492,14 @@ class ArchiveClient:
             )
             is_fits = "fits" in ft_lower or url_lower.endswith((".fits", ".fit"))
 
-            is_compatible = is_filterbank or is_fits
+            # Files packed as HDF5 are filterbank data; the archive also calls .h5 "HDF5"
+            is_hdf5 = "hdf5" in ft_lower or url_lower.endswith((".h5", ".hdf5"))
+
+            is_compatible = is_filterbank or is_fits or is_hdf5
             if not is_compatible:
                 compat_reason = (
                     f"Format '{item_file_type}' is not supported for direct ingestion; "
-                    "AETHON requires Filterbank (.fil) or Radio FITS (.fits) data."
+                    "AETHON reads Filterbank (.fil), HDF5 (.h5) and Radio FITS (.fits) data."
                 )
             else:
                 compat_reason = None

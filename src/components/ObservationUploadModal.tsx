@@ -67,7 +67,7 @@ export function ObservationUploadModal({
     disabled: isUploading,
     accept: {
       'application/fits': ['.fits', '.fit'],
-      'application/octet-stream': ['.fil'],
+      'application/octet-stream': ['.fil', '.h5', '.hdf5'],
     },
   });
 
@@ -127,9 +127,9 @@ export function ObservationUploadModal({
               Ingest Astronomical Observation
             </h2>
             <p className="text-xs text-[#56616A] mt-1 leading-relaxed">
-              Upload Breakthrough Listen <code className="font-mono text-[#376A9B]">.fil</code>{' '}
-              filterbank or <code className="font-mono text-[#376A9B]">.fits</code> observations to
-              calibrate and persist in the central database.
+              Filterbank data as <code className="font-mono text-[#376A9B]">.fil</code> or{' '}
+              <code className="font-mono text-[#376A9B]">.h5</code>, or radio{' '}
+              <code className="font-mono text-[#376A9B]">.fits</code>. The file is stored unchanged.
             </p>
           </div>
 
@@ -168,7 +168,7 @@ export function ObservationUploadModal({
                   <div className="text-xs font-semibold text-[#17202A]">
                     Click to select or drag and drop observation file
                   </div>
-                  <div className="font-mono text-[11px] text-[#56616A]">.fil · .fits · .fit</div>
+                  <div className="font-mono text-[11px] text-[#56616A]">.fil · .h5 · .fits</div>
                   <div className="text-[10px] text-[#7E8B96]">Up to 100 MB max stream payload</div>
                 </div>
               </div>

@@ -50,6 +50,8 @@ export function TopSystemBar({ onOpenMobileNav, className }: TopSystemBarProps) 
     if (path.startsWith('/analysis')) return 'Analysis';
     if (path.startsWith('/model')) return 'Method';
     if (path.startsWith('/archive')) return 'Archive';
+    if (path.startsWith('/cadence')) return 'ON/OFF test';
+    if (path.startsWith('/blc1')) return 'Case: blc1';
     if (path.startsWith('/about')) return 'About';
     return 'Observe';
   };

@@ -103,6 +103,14 @@ def test_archive_client_query_normalization() -> None:
                 "md5sum": "7329df89b37c6072aebc656cb23e86a9",
                 "url": "http://blpd8.ssl.berkeley.edu/dl2/Parkes_sample.h5",
             },
+            {
+                "id": 96386,
+                "target": "0003-066",
+                "telescope": "Parkes",
+                "file_type": "baseband data",
+                "size": 1000,
+                "url": "http://blpd8.ssl.berkeley.edu/dl2/Parkes_sample.raw",
+            },
         ],
     }
 
@@ -120,8 +128,8 @@ def test_archive_client_query_normalization() -> None:
             client = ArchiveClient(settings=settings, client=mock_http)
             response = await client.query_files(target="3C123")
 
-            assert response.total == 2
-            assert len(response.items) == 2
+            assert response.total == 3
+            assert len(response.items) == 3
             assert response.provider_status == "ok"
 
             # Item 1: Filterbank under size limit
@@ -134,10 +142,13 @@ def test_archive_client_query_normalization() -> None:
             # Item 2: HDF5 over size limit
             item2 = response.items[1]
             assert item2.target == "0003-066"
-            assert item2.is_compatible is False
-            assert "not supported" in (item2.compatibility_reason or "").lower()
+            assert item2.is_compatible is True
             assert item2.is_within_size_limit is False
             assert "exceeds" in (item2.size_reason or "").lower()
+
+            # Item 3: raw baseband cannot be read
+            assert response.items[2].is_compatible is False
+            assert "not supported" in (response.items[2].compatibility_reason or "").lower()
 
     anyio.run(_test)
 
@@ -226,7 +237,7 @@ def test_dataset_import_service_end_to_end(tmp_path: Path) -> None:
 
 
 def test_dataset_import_service_rejects_unsupported_format(tmp_path: Path) -> None:
-    """Verify that unsupported file formats (.h5, .raw) are rejected before download."""
+    """Verify that unsupported file formats (.raw) are rejected before download."""
 
     async def _test() -> None:
         db_path = tmp_path / "test_aethon.db"
@@ -242,7 +253,7 @@ def test_dataset_import_service_rejects_unsupported_format(tmp_path: Path) -> No
         service = DatasetImportService(settings=settings, repository=repo)
 
         req = PublicDatasetImportRequest(
-            url="https://seti.berkeley.edu/opendata/data/unsupported.h5",
+            url="https://seti.berkeley.edu/opendata/data/unsupported.raw",
             target="TEST",
         )
         with pytest.raises(UnsupportedFormatError):

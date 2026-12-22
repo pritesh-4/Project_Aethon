@@ -241,6 +241,15 @@ class CandidateRepository:
             return None
         return self._row_to_assessment(row)
 
+    def delete_for_observation(self, observation_id: str) -> list[str]:
+        """Delete the observation's candidates (assessments cascade) and return their IDs."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "DELETE FROM candidates WHERE source_observation_id = ? RETURNING id",
+                (observation_id,),
+            ).fetchall()
+        return [row["id"] for row in rows]
+
     def list_assessments(self, candidate_id: str) -> list[CandidateAssessment]:
         """Fetch all historical assessments for a candidate ordered oldest to newest."""
         with self._get_connection() as conn:

@@ -1,4 +1,12 @@
-import type { Candidate, CandidateStatus, EvidenceType } from '../types/schemas.ts';
+import type {
+  CadenceHit,
+  CadencePointing,
+  CadenceResult,
+  Candidate,
+  CandidateStatus,
+  EvidenceItem,
+  EvidenceType,
+} from '../types/schemas.ts';
 
 export type CandidatePriority = 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -18,6 +26,8 @@ export interface CandidateFacts {
   /** Null when the interference rules were not applied. */
   matchesInterference: boolean | null;
   interferenceNote: string | null;
+  /** Result of the ON/OFF test. Null when it was not made. */
+  cadence: { result: CadenceResult; pointings: CadencePointing[]; hits: CadenceHit[] } | null;
 }
 
 const asNumber = (value: unknown): number | null =>
@@ -27,6 +37,14 @@ const scaled = (value: unknown, divisor: number): number | null => {
   const number = asNumber(value);
   return number == null ? null : number / divisor;
 };
+
+function cadenceOf(evidence?: EvidenceItem): CandidateFacts['cadence'] {
+  // Evidence values are free-form in the schema; the server writes this item in one piece
+  const values = evidence?.scores_or_parameters as unknown as
+    (CadenceResult & { pointings?: CadencePointing[]; hits?: CadenceHit[] }) | undefined;
+  if (!values?.pointings || !values.hits) return null;
+  return { result: values, pointings: values.pointings, hits: values.hits };
+}
 
 export function candidateFacts(candidate: Candidate): CandidateFacts {
   // Later runs append evidence, so the last item of a type is the current one
@@ -52,6 +70,7 @@ export function candidateFacts(candidate: Candidate): CandidateFacts {
     flaggedFraction: asNumber(latest('quality')?.scores_or_parameters.flagged_fraction),
     matchesInterference: rules ? !rules.is_supportive : null,
     interferenceNote: rules?.quality_or_limitations || null,
+    cadence: cadenceOf(latest('cadence')),
   };
 }
 

@@ -15,7 +15,7 @@ from app.candidates.scoring import assess_candidate_evidence
 
 
 def test_cadence_confirmed_on_target_signal() -> None:
-    """Signal present in all ON pointings (A) and absent in OFF pointings (B, C) is confirmed."""
+    """A signal in all ON pointings (A) and no OFF pointing (B, C) is on-target only."""
     pointings = [
         CadencePointing(
             observation_id="obs_on_1",
@@ -65,12 +65,10 @@ def test_cadence_confirmed_on_target_signal() -> None:
     assert res.detected_off_pointings == 0
     assert res.persists_in_off_target is False
     assert res.on_consistency == 1.0
-    assert res.disposition_recommendation == "CANDIDATE_CONFIRMED"
+    assert res.disposition_recommendation == "ON_TARGET_ONLY"
     assert res.score_multiplier == 1.0
-    assert any(
-        "consistent with a localized extraterrestrial transmitter" in exp
-        for exp in res.explanations
-    )
+    # Passing the test must never read as a claim about origin
+    assert any("does not show where the signal comes from" in exp for exp in res.explanations)
 
 
 def test_cadence_downgrades_signal_persisting_in_off_pointing() -> None:
@@ -123,8 +121,8 @@ def test_cadence_without_off_pointings_is_inconclusive() -> None:
 
     assert res.disposition_recommendation == "INCONCLUSIVE"
     assert res.total_off_pointings == 0
-    assert res.score_multiplier == 0.70
-    assert any("lacks off-target reference pointings" in exp for exp in res.explanations)
+    assert res.score_multiplier == 1.0
+    assert any("no usable off-target pointing" in exp for exp in res.explanations)
 
 
 def test_rfi_rule_detects_ethernet_clock_harmonic() -> None:

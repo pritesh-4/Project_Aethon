@@ -46,9 +46,10 @@ router = APIRouter(prefix="/observations", tags=["Observations"])
     response_model=ObservationRecordResponse,
     summary="Ingest astronomical observation file",
     description=(
-        "Upload a scientific radio observation file in SIGPROC Filterbank (.fil) or "
-        "supported radio FITS (.fits, .fit) format. The server validates the format and "
-        "content structure, streams the file safely with size and checksum checks, extracts "
+        "Upload a scientific radio observation file in SIGPROC Filterbank (.fil), "
+        "filterbank HDF5 (.h5, .hdf5) or supported radio FITS (.fits, .fit) format. "
+        "The server validates the format and content structure, streams the file safely with "
+        "size and checksum checks, extracts "
         "scientific coordinate/frequency/time metadata, persists the raw bytes safely, "
         "and indexes the observation record."
     ),
@@ -80,7 +81,7 @@ async def ingest_observation(
     response: Response,
     file: UploadFile = File(
         ...,
-        description="Raw scientific observation file (.fil, .fits, or .fit)",
+        description="Raw scientific observation file (.fil, .h5, .hdf5, .fits, or .fit)",
     ),
 ) -> ObservationRecordResponse:
     """Handle multipart file upload, validate scientific content, and persist observation."""
@@ -160,6 +161,24 @@ def get_observation(
     if record is None:
         raise ObservationNotFoundError(observation_id=observation_id)
     return record
+
+
+@router.delete(
+    "/{observation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete an observation",
+    description=(
+        "Removes the stored file, its analysis runs and its candidates with their reviews. "
+        "This cannot be undone."
+    ),
+    responses={
+        404: {"description": "Observation identifier was not found", "model": ApiErrorResponse},
+        409: {"description": "A run is still using the observation", "model": ApiErrorResponse},
+    },
+)
+def delete_observation(request: Request, observation_id: str) -> None:
+    """Delete an observation and everything derived from it."""
+    get_run_manager(request).delete_observation(observation_id)
 
 
 @router.get(

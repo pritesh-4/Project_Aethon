@@ -7,11 +7,11 @@ export const ARCHITECTURE_STAGES: ArchitectureStageData[] = [
     title: 'Observation',
     subtitle: 'Baseband radio ingestion',
     simpleExplanation:
-      'Radio telescopes point at celestial coordinates and record continuous streams of electromagnetic radiation. Ingested observations are parsed from standard astronomical filterbank (.fil) or FITS (.fits) formats, calibrating frequency reference channels and time integration steps.',
+      'Radio telescopes point at celestial coordinates and record continuous streams of electromagnetic radiation. Ingested observations are parsed from standard astronomical filterbank (.fil, .h5) or FITS (.fits) formats, calibrating frequency reference channels and time integration steps.',
     technicalDetails: {
       mechanism:
         'Astronomical container parsing and channelization (SIGPROC Filterbank / FITS).',
-      inputFormat: 'High-cadence calibrated observational data files (.fil, .fits).',
+      inputFormat: 'High-cadence calibrated observational data files (.fil, .h5, .fits).',
       outputFormat:
         'Time-frequency power spectral density matrices with verified physical axes.',
       algorithmSummary:

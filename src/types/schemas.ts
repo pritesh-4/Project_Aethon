@@ -164,7 +164,9 @@ export const PublicDatasetStatusResponseSchema = z.object({
   archive_url: z.string(),
   available: z.boolean(),
   max_import_bytes: z.number().int(),
-  supported_file_types: z.array(z.string()).default(['filterbank', '.fil', 'FITS', '.fits']),
+  supported_file_types: z
+    .array(z.string())
+    .default(['filterbank', '.fil', 'HDF5', '.h5', 'FITS', '.fits']),
   message: z.string().nullable().optional(),
 });
 export type PublicDatasetStatusResponse = z.infer<typeof PublicDatasetStatusResponseSchema>;
@@ -429,6 +431,93 @@ export const ReviewCandidateResponseSchema = z.object({
   review: ReviewRecordSchema,
 });
 export type ReviewCandidateResponse = z.infer<typeof ReviewCandidateResponseSchema>;
+
+/**
+ * ============================================================================
+ * 8b. ON/OFF COMPARISON AND THE BLC1 WALKTHROUGH
+ * ============================================================================
+ */
+export const CadencePointingSchema = z.object({
+  observation_id: z.string(),
+  pointing_type: z.enum(['ON', 'OFF']),
+  source_name: z.string(),
+  start_mjd: z.number(),
+  start_time_utc: z.string().nullable(),
+});
+export type CadencePointing = z.infer<typeof CadencePointingSchema>;
+
+/** `unusable_reason` is set when a missing detection says nothing about the signal. */
+export const CadenceHitSchema = z.object({
+  observation_id: z.string(),
+  is_detected: z.boolean(),
+  snr: z.number().nullable(),
+  drift_rate_hz_per_s: z.number().nullable(),
+  center_freq_hz: z.number().nullable(),
+  expected_snr: z.number().nullable(),
+  snr_threshold: z.number().nullable(),
+  unusable_reason: z.string().nullable(),
+});
+export type CadenceHit = z.infer<typeof CadenceHitSchema>;
+
+export const CadenceResultSchema = z.object({
+  pattern: z.string(),
+  total_on_pointings: z.number().int(),
+  detected_on_pointings: z.number().int(),
+  total_off_pointings: z.number().int(),
+  detected_off_pointings: z.number().int(),
+  disposition_recommendation: z.enum(['ON_TARGET_ONLY', 'LIKELY_RFI', 'INCONCLUSIVE']),
+  score_multiplier: z.number(),
+  explanations: z.array(z.string()),
+});
+export type CadenceResult = z.infer<typeof CadenceResultSchema>;
+
+export const CadenceReportSchema = z.object({
+  cadence_id: z.string(),
+  pointings: z.array(CadencePointingSchema),
+  comparisons: z.array(
+    z.object({
+      candidate_id: z.string(),
+      observation_id: z.string(),
+      frequency_hz: z.number(),
+      drift_rate_hz_per_s: z.number(),
+      result: CadenceResultSchema,
+      hits: z.array(CadenceHitSchema),
+      score_before: z.number().nullable(),
+      score_after: z.number().nullable(),
+    })
+  ),
+  not_compared: z.record(z.string(), z.string()),
+});
+export type CadenceReport = z.infer<typeof CadenceReportSchema>;
+
+const PublishedFactSchema = z.object({ label: z.string(), value: z.string(), source: z.string() });
+
+const SimulatedCadenceSchema = z.object({
+  blocks: z.array(
+    z.object({
+      pointing: CadencePointingSchema,
+      row_start: z.number().int(),
+      row_stop: z.number().int(),
+    })
+  ),
+  values: z.array(z.array(z.number())),
+  offsets_hz: z.array(z.number()),
+  signal: z.object({ frequency_hz: z.number(), drift_hz_per_s: z.number(), snr: z.number() }),
+  hits: z.array(CadenceHitSchema),
+  result: CadenceResultSchema,
+});
+export type SimulatedCadence = z.infer<typeof SimulatedCadenceSchema>;
+
+export const Blc1WalkthroughSchema = z.object({
+  is_simulated: z.literal(true),
+  simulation_note: z.string(),
+  facts: z.array(PublishedFactSchema),
+  signal_cadence: SimulatedCadenceSchema,
+  lookalike_cadence: SimulatedCadenceSchema,
+  band_rule: z.string(),
+  sources: z.array(PublishedFactSchema),
+});
+export type Blc1Walkthrough = z.infer<typeof Blc1WalkthroughSchema>;
 
 /**
  * ============================================================================

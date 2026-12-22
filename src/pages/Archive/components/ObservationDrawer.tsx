@@ -6,10 +6,12 @@ import { SpectrogramView } from '@/components/SpectrogramView.tsx';
 import { CandidateBranchList } from './CandidateBranchList.tsx';
 import { ObservationMetadata } from './ObservationMetadata.tsx';
 import { ArchiveStatusTag } from './ArchiveStatusTag.tsx';
+import { DeleteObservation } from './DeleteObservation.tsx';
 import { cn } from '@/lib/utils.ts';
 
 export interface ObservationDrawerProps {
   observation: ArchivedObservation | null;
+  onDeleted: (id: string) => void;
   onClose?: () => void;
   onSelectPrevious?: () => void;
   onSelectNext?: () => void;
@@ -19,6 +21,7 @@ export interface ObservationDrawerProps {
 
 export function ObservationDrawer({
   observation,
+  onDeleted,
   onClose,
   onSelectPrevious,
   onSelectNext,
@@ -180,6 +183,8 @@ export function ObservationDrawer({
             </p>
           ))}
         </div>
+
+        <DeleteObservation key={observation.id} observation={observation} onDeleted={onDeleted} />
       </div>
     </div>
   );

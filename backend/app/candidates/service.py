@@ -35,6 +35,7 @@ from app.candidates.schemas import (
 from app.candidates.scoring import CandidateScoringConfig, assess_candidate_evidence
 from app.detection.schemas import AnomalousRegion
 from app.processing.models import RfiAssessmentReport
+from app.representation.models import CanonicalSlice
 
 
 class CandidateService:
@@ -259,6 +260,25 @@ class CandidateService:
         self.repository.save_candidate(candidate)
         return new_assessment
 
+    def set_cadence_evidence(
+        self, candidate_id: str, evidence: EvidenceItem
+    ) -> CandidateAssessment:
+        """Replace the candidate's ON/OFF result and score it again."""
+        candidate = self.get_candidate(candidate_id)
+        candidate.evidence_items = [
+            e for e in candidate.evidence_items if e.evidence_type is not evidence.evidence_type
+        ] + [evidence]
+        self.repository.save_candidate(candidate)
+        return self.assess_candidate(candidate_id)
+
+    def delete_for_observation(self, observation_id: str) -> int:
+        """Remove every candidate of an observation with its assessments and saved PDFs."""
+        candidate_ids = self.repository.delete_for_observation(observation_id)
+        for candidate_id in candidate_ids:
+            for pdf in self.dossiers_dir.glob(f"{candidate_id}_*.pdf"):
+                pdf.unlink(missing_ok=True)
+        return len(candidate_ids)
+
     def review_candidate(
         self,
         candidate_id: str,
@@ -324,9 +344,10 @@ class CandidateService:
         self,
         candidate_id: str,
         assessment_version: int | None = None,
+        spectrogram: CanonicalSlice | None = None,
     ) -> Path:
-        """Generate and save publication-grade PDF dossier, returning file path."""
+        """Render the PDF dossier, with a spectrogram if one is given, and return its path."""
         dossier = self.generate_dossier(candidate_id, assessment_version=assessment_version)
         safe_filename = f"{candidate_id}_assessment_v{dossier.assessment_version}.pdf"
         out_path = self.dossiers_dir / safe_filename
-        return generate_candidate_pdf(dossier=dossier, output_path=out_path)
+        return generate_candidate_pdf(dossier, out_path, spectrogram)

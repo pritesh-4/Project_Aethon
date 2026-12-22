@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { FactList } from '@/components/FactList.tsx';
+import { pointingRows, VERDICT_LABELS } from '@/lib/cadence.ts';
 import {
   candidateFacts,
   factRows,
@@ -102,8 +103,18 @@ function buildContent(
         ],
         ['Drift rate', formatDrift(facts.driftRateHzPerSec)],
         ['Flagged samples', formatPercent(facts.flaggedFraction)],
+        [
+          'ON/OFF test',
+          facts.cadence
+            ? VERDICT_LABELS[facts.cadence.result.disposition_recommendation]
+            : 'Not made',
+        ],
+        ...(facts.cadence ? pointingRows(facts.cadence.pointings, facts.cadence.hits) : []),
       ],
-      notes: facts.matchesInterference && facts.interferenceNote ? [facts.interferenceNote] : [],
+      notes: [
+        ...(facts.matchesInterference && facts.interferenceNote ? [facts.interferenceNote] : []),
+        ...(facts.cadence?.result.explanations ?? []),
+      ],
     };
   }
   return {

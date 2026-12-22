@@ -115,7 +115,7 @@ export function ObservatoryHeader({
             <button
               type="button"
               onClick={onOpenUpload}
-              title="Upload an observation file (.fil, .fits)"
+              title="Upload an observation file (.fil, .h5, .fits)"
               className="h-8 px-2.5 flex items-center gap-1.5 rounded-[2px] border border-[#B6CDE2] bg-[#EAF1F8] text-xs font-mono text-[#376A9B] hover:bg-[#D8E6F3] transition-colors cursor-pointer disabled:opacity-40"
             >
               <Upload className="h-3.5 w-3.5" />

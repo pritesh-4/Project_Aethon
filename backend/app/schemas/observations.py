@@ -178,7 +178,7 @@ class ObservationRecordResponse(BaseModel):
     )
     format: str = Field(
         ...,
-        description="Standardized format classification ('fil' or 'fits')",
+        description="Standardized format classification ('fil', 'h5' or 'fits')",
         examples=["fil"],
     )
     file_size_bytes: int = Field(

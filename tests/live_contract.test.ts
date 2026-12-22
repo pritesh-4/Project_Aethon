@@ -2,6 +2,8 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { filterbankFile } from './filterbank_file.ts';
+
 process.env.VITE_API_BASE_URL ??= 'http://127.0.0.1:8000/api';
 const { api, apiClient } = await import('../src/lib/api.ts');
 const { candidateFacts } = await import('../src/lib/candidates.ts');
@@ -63,6 +65,17 @@ test('demo, run, candidate, review and dossier replies match the client schemas'
     assert.equal(updated.status, 'under_review');
   }
   assert.ok((await api.downloadCandidatePdf(candidate.candidate_id)).size > 1000);
+
+  // Another band: the comparison must say that it cannot tell, not that the signal is absent
+  const { observation: other } = await api.loadDemoSample('real-gbt-hip35136');
+  const report = await api.compareCadence([observation.id], [other.id]);
+  assert.ok(report.comparisons.length > 0);
+  for (const { result, hits } of report.comparisons) {
+    assert.equal(result.disposition_recommendation, 'INCONCLUSIVE');
+    assert.ok(hits.find((h) => h.observation_id === other.id)?.unusable_reason);
+  }
+  const compared = await api.getCandidate(report.comparisons[0].candidate_id);
+  assert.ok(candidateFacts(compared).cadence, 'the comparison is stored with the candidate');
 });
 
 test('slice and catalogue replies match the client schemas', async (t) => {
@@ -76,4 +89,20 @@ test('slice and catalogue replies match the client schemas', async (t) => {
   });
   assert.deepEqual(slice.matrix_shape, [4, 8]);
   await api.getPublicDatasetStatus();
+});
+
+test('an uploaded observation can be deleted', async (t) => {
+  if (!isReachable) return t.skip('backend not running');
+  const bytes = new Uint8Array(filterbankFile('DELETE-ME'));
+  const { id } = await api.uploadObservation(new File([bytes], 'delete_me.fil'));
+  await api.deleteObservation(id);
+  await assert.rejects(api.getObservation(id), { status: 404 });
+});
+
+test('the blc1 walkthrough matches its schema and is labelled as simulated', async (t) => {
+  if (!isReachable) return t.skip('backend not running');
+  const study = await api.getBlc1Walkthrough();
+  assert.equal(study.is_simulated, true);
+  assert.equal(study.signal_cadence.result.disposition_recommendation, 'ON_TARGET_ONLY');
+  assert.equal(study.lookalike_cadence.result.disposition_recommendation, 'LIKELY_RFI');
 });

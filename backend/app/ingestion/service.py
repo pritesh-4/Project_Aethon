@@ -16,6 +16,7 @@ from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter
 from app.ingestion.adapters.filterbank import FilterbankAdapter
 from app.ingestion.adapters.fits import FitsAdapter
+from app.ingestion.adapters.hdf5 import Hdf5Adapter
 from app.ingestion.exceptions import (
     EmptyFileError,
     FileSizeExceededError,
@@ -35,6 +36,8 @@ SUPPORTED_EXTENSIONS: dict[str, str] = {
     ".fil": "fil",
     ".fits": "fits",
     ".fit": "fits",
+    ".h5": "h5",
+    ".hdf5": "h5",
 }
 
 
@@ -64,6 +67,7 @@ class IngestionService:
         self._adapters: dict[str, BaseFormatAdapter] = {
             "fil": FilterbankAdapter(),
             "fits": FitsAdapter(),
+            "h5": Hdf5Adapter(),
         }
 
     async def ingest_file(self, upload_file: UploadFile) -> ObservationRecordResponse:

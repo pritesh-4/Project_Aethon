@@ -10,6 +10,8 @@ import { z } from 'zod';
 import {
   AnalysisRunListResponseSchema,
   AnalysisRunSchema,
+  Blc1WalkthroughSchema,
+  CadenceReportSchema,
   CandidateListResponseSchema,
   CandidateResponseSchema,
   DemoLoadResponseSchema,
@@ -26,6 +28,8 @@ import {
 import type {
   AnalysisRun,
   AnalysisRunListResponse,
+  Blc1Walkthrough,
+  CadenceReport,
   RunConfigRequest,
   ApiErrorPayload,
   HealthStatus,
@@ -450,6 +454,11 @@ export async function getObservation(id: string): Promise<ObservationRecordRespo
   return validated(ObservationRecordResponseSchema, response);
 }
 
+/** Deletes the stored file, its runs and its candidates. There is no undo. */
+export async function deleteObservation(id: string): Promise<void> {
+  await apiClient.delete(`/observations/${encodeURIComponent(id)}`);
+}
+
 /**
  * 5. Bounded Canonical Spectral Slice (GET /api/observations/{id}/slice)
  */
@@ -526,6 +535,21 @@ export async function getCandidates(params?: {
 export async function getCandidate(candidateId: string): Promise<CandidateResponse> {
   const response = await apiClient.get(`/candidates/${encodeURIComponent(candidateId)}`);
   return validated(CandidateResponseSchema, response);
+}
+
+/** Looks for every candidate of the ON observations in all others and re-scores it. */
+export async function compareCadence(onIds: string[], offIds: string[]): Promise<CadenceReport> {
+  const response = await apiClient.post(
+    '/cadences',
+    { on_observation_ids: onIds, off_observation_ids: offIds },
+    { timeout: 5 * 60 * 1000 }
+  );
+  return validated(CadenceReportSchema, response);
+}
+
+export async function getBlc1Walkthrough(): Promise<Blc1Walkthrough> {
+  const response = await apiClient.get('/case-studies/blc1');
+  return validated(Blc1WalkthroughSchema, response);
 }
 
 /**
@@ -648,6 +672,7 @@ export const api = {
   getObservation,
   getObservationSlice,
   uploadObservation,
+  deleteObservation,
   startRun,
   getRun,
   getRuns,
@@ -656,6 +681,8 @@ export const api = {
   getCandidate,
   downloadCandidatePdf,
   reviewCandidate,
+  compareCadence,
+  getBlc1Walkthrough,
   getPublicDatasetStatus,
   getPublicDatasetTargets,
   getPublicDatasetTelescopes,

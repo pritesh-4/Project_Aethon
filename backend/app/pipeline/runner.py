@@ -78,6 +78,23 @@ class RunManager:
             if event is None or (record and record.status == "pending"):
                 self.repository.cancel_analysis_run(run_id)
 
+    def delete_observation(self, observation_id: str) -> None:
+        """Delete an observation with its file, runs and candidates, unless a run is using it."""
+        with self._lock:  # no run can start in between
+            if self.repository.get_internal_record(observation_id) is None:
+                raise ObservationNotFoundError(observation_id=observation_id)
+            if self.repository.list_active_runs(observation_id):
+                raise RunConflictError(
+                    "This observation is being analysed. Cancel the run before deleting it."
+                )
+            try:
+                self.repository.delete_observation(observation_id)
+            except PermissionError as exc:
+                raise RunConflictError(
+                    "The observation file is in use. Try again in a moment."
+                ) from exc
+            self.candidate_service.delete_for_observation(observation_id)
+
     def recover(self) -> int:
         """Re-queue runs that a previous server process left unfinished."""
         with self._lock:

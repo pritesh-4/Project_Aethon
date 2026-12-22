@@ -1,5 +1,6 @@
 import { CANDIDATE_LIFECYCLE_STAGES } from '../data/dossierData.ts';
 import { AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router';
 
 export function CandidateScoringSection() {
   return (
@@ -63,22 +64,21 @@ export function CandidateScoringSection() {
           <span>Case Study in Scientific Verification: Breakthrough Listen BLC1</span>
         </div>
         <p className="text-xs sm:text-sm text-[#56616A] leading-relaxed">
-          In 2020, Breakthrough Listen detected <strong className="text-[#17202A]">BLC1</strong>, a
-          narrowband 982 MHz signal exhibiting continuous Doppler drift that appeared only when the
-          Parkes radio telescope was pointed toward Proxima Centauri. The signal passed all initial
-          automated threshold screens and seemed to be an exceptional extraterrestrial candidate.
+          In data from April 2019, Breakthrough Listen found{' '}
+          <strong className="text-[#17202A]">blc1</strong>, a narrow drifting signal near 982 MHz
+          that appeared only while the Parkes telescope pointed at Proxima Centauri. It passed the
+          automated screens.
         </p>
         <p className="text-xs sm:text-sm text-[#56616A] leading-relaxed">
-          Subsequent exhaustive investigation by Sheikh et al. (2021) revealed that BLC1 was not
-          extraterrestrial. By analyzing wideband archives across hundreds of hours, researchers
-          discovered a family of identical drifting signals spaced at arithmetic intervals, traced
-          to an uncatalogued local ground electronic device whose oscillators suffered
-          intermodulation distortion.
+          Sheikh et al. (2021) then found 36 look-alikes at other frequencies, which also appeared
+          while the telescope looked elsewhere. They concluded that blc1 was an intermodulation
+          product of local interference.
         </p>
-        <div className="p-2.5 bg-[#EAE7E0]/60 rounded-[2px] text-xs text-[#17202A] font-medium font-serif italic">
-          “The BLC1 investigation demonstrates why an automated anomaly flag is the beginning of a
-          scientific inquiry, never its conclusion. Independent pointings, intermodulation checks,
-          and human discernment are non-negotiable.”
+        <div className="p-2.5 bg-[#EAE7E0]/60 rounded-[2px] text-xs text-[#17202A]">
+          An automated flag starts an investigation; it does not end one.{' '}
+          <Link to="/blc1" className="text-[#376A9B] underline underline-offset-2">
+            Follow blc1 step by step
+          </Link>
         </div>
       </div>
 

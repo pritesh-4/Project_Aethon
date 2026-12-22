@@ -256,7 +256,18 @@ class ObservationRepository:
             metadata=metadata,
             provenance=provenance,
             warnings=warnings,
+            last_analyzed_at=row["last_analyzed_at"],
         )
+
+    def delete_observation(self, observation_id: str) -> None:
+        """Delete the stored file, then its record; its analysis runs go with it."""
+        record = self.get_internal_record(observation_id)
+        if record is None:
+            return
+        # File first: if Windows still holds it open this raises and nothing is lost
+        (self.observations_dir / record.file_rel_path).unlink(missing_ok=True)
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM observations WHERE id = ?", (observation_id,))
 
     def list_observations(
         self, limit: int = 20, offset: int = 0

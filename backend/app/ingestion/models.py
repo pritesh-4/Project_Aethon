@@ -34,6 +34,7 @@ class ObservationRecordInternal:
     metadata: ScientificMetadata
     provenance: Provenance
     warnings: list[str] = field(default_factory=list)
+    last_analyzed_at: str | None = None
 
     def to_response(self) -> ObservationRecordResponse:
         """Convert internal record to public API response schema, withholding server paths."""

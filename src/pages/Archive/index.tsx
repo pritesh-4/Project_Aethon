@@ -256,6 +256,16 @@ export default function ArchivePage() {
     [setSearchParams]
   );
 
+  const handleDeleted = useCallback(
+    (id: string) => {
+      setObservations((current) => current.filter((o) => o.id !== id));
+      setSelectedIdState('');
+      setSearchParams({}, { replace: true });
+      setIsMobileDrawerOpen(false);
+    },
+    [setSearchParams]
+  );
+
   // Keyboard navigation for records (ArrowUp / ArrowDown)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -336,6 +346,7 @@ export default function ArchivePage() {
           >
             <ObservationDrawer
               observation={selectedObservation}
+              onDeleted={handleDeleted}
               onSelectPrevious={handleSelectPrevious}
               onSelectNext={handleSelectNext}
               hasPrevious={hasPrevious}
@@ -359,6 +370,7 @@ export default function ArchivePage() {
               >
                 <ObservationDrawer
                   observation={selectedObservation}
+                  onDeleted={handleDeleted}
                   onClose={() => setIsMobileDrawerOpen(false)}
                   onSelectPrevious={handleSelectPrevious}
                   onSelectNext={handleSelectNext}

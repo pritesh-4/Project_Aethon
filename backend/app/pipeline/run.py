@@ -23,11 +23,17 @@ from app.pipeline.scan import (
 )
 from app.processing.models import RfiAssessmentReport
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
-from app.representation.exceptions import InvalidSliceBoundsError, UnsupportedSliceLayoutError
+from app.representation.exceptions import (
+    InvalidSliceBoundsError,
+    RepresentationError,
+    UnsupportedSliceLayoutError,
+)
+from app.representation.models import CanonicalSlice
 from app.representation.service import SliceService
 from app.schemas.observations import is_synthetic_source
 
 SCAN_SHARE: float = 0.75
+DISPLAY_ROWS: int = 1024
 # Two sidebands around a carrier are how ordinary modulation looks, not a clock comb
 MIN_CARRIERS_FOR_COMB: int = 3
 
@@ -260,6 +266,32 @@ def save_region(
         or is_synthetic_source(observation.metadata, observation.provenance),
         scoring_config=scoring_config,
     )
+
+
+def candidate_spectrogram(
+    candidate: Candidate, slice_service: SliceService
+) -> CanonicalSlice | None:
+    """The data around a candidate for display, or None if its file cannot be read any more."""
+    region = candidate.target_region
+    try:
+        record = slice_service.repository.get_internal_record(candidate.source_observation_ids[0])
+        if record is None:
+            return None
+        n_time = record.metadata.time_sample_count or 0
+        n_freq = record.metadata.channel_count or 0
+        t0, t1 = region["time_start"], min(region["time_stop"], n_time)
+        t1 = min(t1, t0 + DISPLAY_ROWS)
+        width = region["freq_stop"] - region["freq_start"]
+        half = min(
+            max(HIT_PADDING_CHANNELS, width),
+            slice_service.settings.max_slice_cells // max(1, t1 - t0) // 2,
+        )
+        centre = (region["freq_start"] + region["freq_stop"]) // 2
+        return slice_service.get_canonical_slice(
+            record.id, t0, t1, max(0, centre - half), min(n_freq, centre + half)
+        )
+    except RepresentationError:
+        return None
 
 
 def _coordinates(

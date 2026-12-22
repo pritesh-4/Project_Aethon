@@ -13,10 +13,10 @@ export function RoadmapSection() {
     {
       num: 'PHASE 02',
       title: 'Native Astronomical File Ingestion Stack',
-      desc: 'High-throughput I/O parsers for native SIGPROC (.fil) and radio FITS (.fits) observations; HDF5 (.h5) targeted for future releases.',
-      status: 'IN PROGRESS',
-      statusClass: 'bg-[#376A9B]/15 text-[#2B547C] border-[#376A9B]/30',
-      isDone: false,
+      desc: 'Bounded readers for SIGPROC (.fil), Breakthrough Listen HDF5 (.h5) and radio FITS (.fits) observations.',
+      status: 'COMPLETED',
+      statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
+      isDone: true,
     },
     {
       num: 'PHASE 03',
@@ -44,11 +44,11 @@ export function RoadmapSection() {
     },
     {
       num: 'PHASE 06',
-      title: 'Spatial Multi-Beam & Doppler Interference Filter',
-      desc: 'Taylor-tree de-doppler integration and cross-beam spatial coincidence testing to suppress terrestrial RFI.',
-      status: 'PLANNED',
-      statusClass: 'bg-[#7E8B96]/15 text-[#4E5862] border-[#7E8B96]/30',
-      isDone: false,
+      title: 'Drift Integration & ON/OFF Comparison',
+      desc: 'Power summed along straight drift paths, and a search for each signal in pointings away from the target. Multi-beam coincidence is still open.',
+      status: 'COMPLETED',
+      statusClass: 'bg-[#3D7D54]/15 text-[#2E6040] border-[#3D7D54]/30',
+      isDone: true,
     },
     {
       num: 'PHASE 07',

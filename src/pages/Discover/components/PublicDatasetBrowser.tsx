@@ -544,7 +544,7 @@ export function PublicDatasetBrowser({
             <span className="text-[#17202A] font-medium">{maxSizeMb} MB</span>
           </div>
           <div className="text-[10px] text-[#56616A]">
-            Compatible: Filterbank (.fil) & FITS (.fits) under 80 MiB
+            Compatible: Filterbank (.fil, .h5) & FITS (.fits) under 80 MiB
           </div>
         </div>
       </div>

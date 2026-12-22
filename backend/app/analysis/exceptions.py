@@ -96,3 +96,10 @@ class IncompatibleObservationError(AnalysisError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, code=code, status_code=status_code, details=details)
+
+
+class CadenceInputError(AnalysisError):
+    """Raised when a group of observations cannot be compared as an ON/OFF cadence."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code="CADENCE_INPUT", status_code=422)

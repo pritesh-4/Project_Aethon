@@ -18,7 +18,7 @@ from app.candidates.schemas import (
     CandidateDossier,
     CandidateStatus,
 )
-from app.pipeline.run import save_region
+from app.pipeline.run import candidate_spectrogram, save_region
 from app.schemas.candidates import (
     AssessCandidateRequest,
     CandidateListResponse,
@@ -170,7 +170,10 @@ def download_candidate_pdf(
 ) -> FileResponse:
     """Render and download vector PDF case file."""
     service = get_candidate_service(request)
-    pdf_path = service.export_dossier_pdf(candidate_id=candidate_id, assessment_version=version)
+    spectrogram = candidate_spectrogram(
+        service.get_candidate(candidate_id), get_slice_service(request)
+    )
+    pdf_path = service.export_dossier_pdf(candidate_id, version, spectrogram)
     if not pdf_path.exists():
         raise CandidateNotFoundError(
             f"PDF dossier for candidate '{candidate_id}' could not be generated."

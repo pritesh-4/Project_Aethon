@@ -8,6 +8,8 @@ import process from 'node:process';
 import { Buffer } from 'node:buffer';
 import { chromium, type Browser, type Page } from 'playwright';
 
+import { filterbankFile } from './filterbank_file.ts';
+
 const FRONTEND_URL = 'http://127.0.0.1:5173';
 const BACKEND_URL = 'http://127.0.0.1:8000/api';
 
@@ -297,22 +299,59 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     }
   });
 
-  test('Journey C: Upload valid filterbank file -> ingestion validation -> archive persistence', async (t: TestContext) => {
+  test('Journey C: Upload a filterbank file -> archive -> delete it', async (t: TestContext) => {
     if (skipIfSetupFailed(t)) return;
     assert.ok(browser, 'Browser must be initialized');
     if (!browser) return;
     const page: Page = await browser.newPage();
     page.setDefaultTimeout(60000);
     try {
-      await page.goto(`${FRONTEND_URL}/archive`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('h1:has-text("Archive")', { timeout: 30000 });
+      await page.goto(`${FRONTEND_URL}/observatory`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Ingest file' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Ingest Astronomical Observation' });
+      await dialog.locator('input[type="file"]').setInputFiles({
+        name: 'e2e_upload.fil',
+        mimeType: 'application/octet-stream',
+        buffer: filterbankFile('E2E-UPLOAD'),
+      });
+      const uploaded = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.url().endsWith('/api/observations')
+      );
+      await dialog
+        .getByRole('button', { name: /upload|ingest/i })
+        .last()
+        .click();
+      const { id } = await (await uploaded).json();
+      assert.ok(id, 'The upload must return the stored record');
 
-      // Verify archive listing loads from SQLite backend
-      const res = await page.request.get(`${BACKEND_URL}/observations?limit=5`);
-      assert.equal(res.status(), 200, 'Observation API must return 200 OK');
-      const data = await res.json();
-      assert.ok(Array.isArray(data.items), 'Observation items must be an array');
-      assert.ok(data.items.length > 0, 'Archive should contain at least 1 ingested observation');
+      await page.goto(`${FRONTEND_URL}/archive?id=${id}`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await page.getByRole('heading', { name: 'E2E-UPLOAD' }).first().waitFor();
+      await page.getByRole('button', { name: 'Delete observation' }).first().click();
+      await page.getByRole('button', { name: 'Delete permanently' }).first().click();
+      await page.getByText('e2e_upload.fil was deleted.').waitFor();
+      assert.equal((await page.request.get(`${BACKEND_URL}/observations/${id}`)).status(), 404);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('Journey G: blc1 case study -> ON/OFF test', async (t: TestContext) => {
+    if (skipIfSetupFailed(t)) return;
+    assert.ok(browser, 'Browser must be initialized');
+    if (!browser) return;
+    const page: Page = await browser.newPage();
+    page.setDefaultTimeout(60000);
+    try {
+      await page.goto(`${FRONTEND_URL}/blc1`, { waitUntil: 'domcontentloaded' });
+      await page.getByText('Only on target', { exact: true }).waitFor();
+      await page.getByText('Also off target', { exact: true }).waitFor();
+      assert.equal(await page.getByText('Simulated', { exact: true }).count(), 2);
+      await page.getByRole('main').getByRole('link', { name: 'ON/OFF test' }).click();
+      await page.getByRole('heading', { name: 'ON/OFF test' }).waitFor();
+      const compare = page.getByRole('button', { name: 'Compare pointings' });
+      assert.equal(await compare.isDisabled(), true, 'nothing is chosen yet');
     } finally {
       await page.close();
     }
