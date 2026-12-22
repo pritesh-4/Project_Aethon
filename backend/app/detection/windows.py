@@ -19,6 +19,8 @@ def generate_analysis_windows(
     frequency_axis: FrequencyAxisModel | None = None,
     config: WindowConfig | None = None,
     max_windows_limit: int = 20_000,
+    time_offset: int = 0,
+    frequency_offset: int = 0,
 ) -> list[tuple[AnalysisWindow, np.ndarray, np.ndarray]]:
     """Partition a canonical 2D observation into bounded analysis windows without full array copies.
 
@@ -29,6 +31,8 @@ def generate_analysis_windows(
         frequency_axis: Optional FrequencyAxisModel for physical frequency calculations.
         config: WindowConfig specifying sizes, strides, and sample requirements.
         max_windows_limit: Maximum permissible windows to guard against memory exhaustion.
+        time_offset: Index of the first row within the full observation.
+        frequency_offset: Index of the first channel within the full observation.
 
     Returns:
         list of tuples: (AnalysisWindow metadata, window_values_view, window_mask_view).
@@ -61,6 +65,7 @@ def generate_analysis_windows(
 
     results: list[tuple[AnalysisWindow, np.ndarray, np.ndarray]] = []
     primary_mask = quality_mask.primary_mask
+    is_clean = not primary_mask.any() and bool(np.isfinite(values).all())
 
     # Step through time
     t_start = 0
@@ -82,10 +87,10 @@ def generate_analysis_windows(
             w_mask = primary_mask[t_start:t_stop, f_start:f_stop]
 
             total_cells = (t_stop - t_start) * (f_stop - f_start)
-            finite_mask = np.isfinite(w_vals)
-            valid_mask = finite_mask & (~w_mask)
-            valid_count = int(np.count_nonzero(valid_mask))
-            flagged_count = int(np.count_nonzero(w_mask))
+            valid_count, flagged_count = total_cells, 0
+            if not is_clean:
+                valid_count = int(np.count_nonzero(np.isfinite(w_vals) & ~w_mask))
+                flagged_count = int(np.count_nonzero(w_mask))
             flagged_frac = float(flagged_count / total_cells)
             valid_frac = float(valid_count / total_cells)
 
@@ -102,7 +107,7 @@ def generate_analysis_windows(
             if time_axis and time_axis.sampling_interval_seconds is not None:
                 dt = time_axis.sampling_interval_seconds
                 t_span_s = round((t_stop - t_start) * dt, 6)
-                t_center_s = round((t_start + (t_stop - t_start) / 2.0) * dt, 6)
+                t_center_s = round((time_offset + (t_start + t_stop) / 2.0) * dt, 6)
 
             f_center_hz = None
             bw_hz = None
@@ -114,15 +119,15 @@ def generate_analysis_windows(
                 f0 = frequency_axis.reference_frequency_hz
                 df = abs(frequency_axis.channel_spacing_hz)
                 bw_hz = round((f_stop - f_start) * df, 3)
-                f_center_hz = round(f0 + (f_start + (f_stop - f_start) / 2.0) * df, 3)
+                f_center_hz = round(f0 + (frequency_offset + (f_start + f_stop) / 2.0) * df, 3)
 
-            window_id = f"win_t{t_start}_f{f_start}"
+            window_id = f"win_t{time_offset + t_start}_f{frequency_offset + f_start}"
             win_schema = AnalysisWindow(
                 window_id=window_id,
-                time_start=t_start,
-                time_stop=t_stop,
-                freq_start=f_start,
-                freq_stop=f_stop,
+                time_start=time_offset + t_start,
+                time_stop=time_offset + t_stop,
+                freq_start=frequency_offset + f_start,
+                freq_stop=frequency_offset + f_stop,
                 time_center_s=t_center_s,
                 time_span_s=t_span_s,
                 freq_center_hz=f_center_hz,

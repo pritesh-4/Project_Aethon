@@ -22,30 +22,28 @@ export function SignalProcessingSection() {
       <div className="space-y-4 text-base text-[#56616A] leading-relaxed font-sans">
         <p>
           The fundamental data structure in Project AETHON is the{' '}
-          <strong className="text-[#17202A]">three-dimensional dynamic spectrum tensor</strong>:
+          <strong className="text-[#17202A]">dynamic spectrum</strong>:
         </p>
 
         <div className="p-4 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[2px] font-mono text-xs text-[#17202A] my-3">
-          <div className="text-[10px] text-[#7E8B96] mb-1">TENSOR REPRESENTATION:</div>
-          <div className="text-sm font-semibold text-[#376A9B]">D in R^(T × F × P)</div>
+          <div className="text-[10px] text-[#7E8B96] mb-1">POWER BY TIME AND FREQUENCY</div>
+          <div className="text-sm font-semibold text-[#376A9B]">values[time][frequency]</div>
           <div className="grid sm:grid-cols-3 gap-2 mt-2 pt-2 border-t border-[#E4E1D9] text-[11px] text-[#56616A]">
             <div>
-              <strong>T:</strong> Observation Time integration steps
+              <strong>Time:</strong> seconds from the start
             </div>
             <div>
-              <strong>F:</strong> Discrete Frequency channels (Hz)
+              <strong>Frequency:</strong> Hz, always ascending
             </div>
             <div>
-              <strong>P:</strong> Polarization / Stokes (I, Q, U, V)
+              <strong>Polarization:</strong> the first one in the file
             </div>
           </div>
         </div>
 
         <p>
-          By structuring observations into $(T \times F \times P)$ tensors, morphological properties
-          become directly quantifiable: temporal persistence corresponds to continuity along $T$,
-          instantaneous bandwidth corresponds to thickness along $F$, and linear Doppler drift
-          corresponds to the directional derivative $\partial F / \partial T$.
+          In this form a signal has a shape: its length in time is its persistence, its width in
+          frequency is its bandwidth, and its slope is its drift rate.
         </p>
       </div>
 
@@ -95,9 +93,8 @@ export function SignalProcessingSection() {
           <span>Observational Provenance & Traceability Ledger</span>
         </div>
         <p className="text-xs text-[#56616A] leading-relaxed">
-          For any candidate surfaced by AETHON, the system records an immutable provenance payload.
-          This metadata ensures that any anomalous deviation can be reproduced by independent
-          researchers directly from raw observatory archives:
+          AETHON stores these with every candidate, so that others can repeat the analysis on the
+          same file:
         </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-[10.5px]">
@@ -115,7 +112,7 @@ export function SignalProcessingSection() {
           </div>
           <div className="p-2 bg-[#F4F1EA] rounded-[2px] border border-[#E4E1D9]">
             <span className="text-[#7E8B96] block text-[9.5px]">REPRODUCIBILITY</span>
-            <span className="text-[#17202A]">SHA256 Hash + Seed</span>
+            <span className="text-[#17202A]">SHA-256 + run settings</span>
           </div>
         </div>
       </div>

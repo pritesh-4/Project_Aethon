@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.processing.dedoppler import DriftIntegrationConfig
+
 MAX_TOTAL_WINDOWS: int = 50_000
 MAX_FEATURE_ROWS: int = 100_000
 
@@ -44,7 +46,12 @@ class StatisticalBaselineConfig(BaseModel):
 
     enabled: bool = Field(default=True, description="Enable robust statistical baseline detector")
     mad_threshold: float = Field(
-        default=4.0, ge=1.0, le=20.0, description="Modified z-score threshold for anomaly flag"
+        default=2.3,
+        ge=1.0,
+        le=20.0,
+        description=(
+            "Composite z-score needed to flag a window; the default flags about 0.1% of pure noise"
+        ),
     )
     reference_mode: Literal["in_situ", "external"] = Field(
         default="in_situ",
@@ -67,11 +74,23 @@ class IsolationForestConfig(BaseModel):
         default="auto",
         description="Number of samples or fraction to draw from X to train each tree",
     )
-    contamination: float = Field(
-        default=0.05,
+    contamination: float | None = Field(
+        default=None,
         ge=0.001,
         le=0.5,
-        description="Expected proportion of outliers in the data set",
+        description=(
+            "Fixed share of reference windows to flag, whatever the data contains. "
+            "Leave unset to use the calibrated threshold_sigma cut"
+        ),
+    )
+    threshold_sigma: float = Field(
+        default=5.0,
+        ge=1.0,
+        le=30.0,
+        description=(
+            "Robust sigmas above the median reference score needed to flag a window; "
+            "the default flags about 0.3% of pure noise"
+        ),
     )
     random_state: int = Field(
         default=42, description="Deterministic seed for reproducible tree building"
@@ -106,7 +125,7 @@ class RealRadioAutoencoderConfig(BaseModel):
 
 
 class DetectionPipelineConfig(BaseModel):
-    """Unified configuration orchestrating windowing, baseline, and Isolation Forest."""
+    """Unified configuration orchestrating windowing and every detector."""
 
     window: WindowConfig = Field(default_factory=WindowConfig)
     baseline: StatisticalBaselineConfig = Field(default_factory=StatisticalBaselineConfig)
@@ -114,6 +133,7 @@ class DetectionPipelineConfig(BaseModel):
     real_radio_autoencoder: RealRadioAutoencoderConfig = Field(
         default_factory=RealRadioAutoencoderConfig
     )
+    drift_integration: DriftIntegrationConfig = Field(default_factory=DriftIntegrationConfig)
     max_windows: int = Field(
         default=20_000,
         ge=1,

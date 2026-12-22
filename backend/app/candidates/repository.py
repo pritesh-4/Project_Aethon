@@ -99,6 +99,12 @@ class CandidateRepository:
                 );
                 """
             )
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(candidate_assessments)")}
+            if "disposition_rationale_json" not in columns:
+                conn.execute(
+                    "ALTER TABLE candidate_assessments "
+                    "ADD COLUMN disposition_rationale_json TEXT NOT NULL DEFAULT '[]'"
+                )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cand_status ON candidates (status);")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_cand_obs ON candidates (source_observation_id);"
@@ -178,8 +184,9 @@ class CandidateRepository:
                     id, candidate_id, version, created_at, policy_name, policy_version,
                     overall_score, priority_band, component_contributions_json,
                     contributing_evidence_ids_json, missing_evidence_json,
-                    detector_disagreement, explanation, warnings_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    detector_disagreement, explanation, warnings_json,
+                    disposition_rationale_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     overall_score=excluded.overall_score,
                     priority_band=excluded.priority_band,
@@ -201,6 +208,7 @@ class CandidateRepository:
                     1 if assessment.detector_disagreement else 0,
                     assessment.explanation,
                     json.dumps(assessment.warnings),
+                    json.dumps(assessment.disposition_rationale),
                 ),
             )
         return assessment
@@ -232,6 +240,15 @@ class CandidateRepository:
         if row is None:
             return None
         return self._row_to_assessment(row)
+
+    def delete_for_observation(self, observation_id: str) -> list[str]:
+        """Delete the observation's candidates (assessments cascade) and return their IDs."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "DELETE FROM candidates WHERE source_observation_id = ? RETURNING id",
+                (observation_id,),
+            ).fetchall()
+        return [row["id"] for row in rows]
 
     def list_assessments(self, candidate_id: str) -> list[CandidateAssessment]:
         """Fetch all historical assessments for a candidate ordered oldest to newest."""
@@ -336,5 +353,6 @@ class CandidateRepository:
             missing_evidence=json.loads(row["missing_evidence_json"]),
             detector_disagreement=bool(row["detector_disagreement"]),
             explanation=row["explanation"],
+            disposition_rationale=json.loads(row["disposition_rationale_json"]),
             warnings=json.loads(row["warnings_json"]),
         )

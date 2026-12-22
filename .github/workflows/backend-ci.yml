@@ -62,7 +62,7 @@ jobs:
         run: mypy app
 
       - name: Run automated tests (Pytest)
-        run: python -m pytest -v --junitxml=junit.xml
+        run: python -m pytest -n auto --junitxml=junit.xml
 
       - name: Import and application smoke test
         run: |

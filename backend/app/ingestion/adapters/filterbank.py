@@ -34,8 +34,13 @@ SIGPROC_TELESCOPES: dict[int, str] = {
 class FilterbankAdapter(BaseFormatAdapter):
     """Scientific parser for SIGPROC filterbank (.fil) observations via blimpy."""
 
-    def parse(self, file_path: Path) -> ParsedObservation:
-        """Inspect filterbank header without loading raw spectral arrays into RAM."""
+    source_format = "fil"
+    layout = "sigproc_filterbank"
+    parser_name = "blimpy.filterbank"
+    parser_version = getattr(blimpy, "__version__", "unknown")
+
+    def read_header(self, file_path: Path) -> tuple[dict[str, Any], int | None]:
+        """Return the header keywords and the number of time samples, without reading data."""
         file_str = str(file_path.resolve())
 
         # Preliminary structural check
@@ -62,6 +67,16 @@ class FilterbankAdapter(BaseFormatAdapter):
             ) from e
 
         header: dict[str, Any] = getattr(wf, "header", {}) or {}
+        n_ints: int | None = None
+        if hasattr(wf, "n_ints_in_file") and wf.n_ints_in_file is not None:
+            n_ints = int(wf.n_ints_in_file)
+        elif hasattr(wf, "container") and hasattr(wf.container, "n_ints_in_file"):
+            n_ints = int(wf.container.n_ints_in_file)
+        return header, n_ints
+
+    def parse(self, file_path: Path) -> ParsedObservation:
+        """Extract metadata from the header without loading raw spectral arrays into RAM."""
+        header, n_ints = self.read_header(file_path)
         warnings: list[str] = []
 
         # 1. Frequency Axis & Channels
@@ -90,13 +105,6 @@ class FilterbankAdapter(BaseFormatAdapter):
             tsamp = float(tsamp)
         else:
             warnings.append("Time sampling interval (tsamp) is missing from filterbank header.")
-
-        # Integrations count without loading data
-        n_ints: int | None = None
-        if hasattr(wf, "n_ints_in_file") and wf.n_ints_in_file is not None:
-            n_ints = int(wf.n_ints_in_file)
-        elif hasattr(wf, "container") and hasattr(wf.container, "n_ints_in_file"):
-            n_ints = int(wf.container.n_ints_in_file)
 
         if n_ints is None or n_ints <= 0:
             warnings.append(
@@ -210,12 +218,12 @@ class FilterbankAdapter(BaseFormatAdapter):
         )
 
         provenance = Provenance(
-            parser_name="blimpy.filterbank",
-            parser_version=getattr(blimpy, "__version__", "unknown"),
+            parser_name=self.parser_name,
+            parser_version=self.parser_version,
             parsed_at=datetime.now(UTC).isoformat(),
-            source_format="fil",
-            layout="sigproc_filterbank",
-            notes="Parsed via blimpy Waterfall header reader without array loading",
+            source_format=self.source_format,
+            layout=self.layout,
+            notes="Header read without loading the data array",
         )
 
         return ParsedObservation(

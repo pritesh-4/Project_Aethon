@@ -13,7 +13,7 @@ export function EthicsAndRestraintSection() {
   const WHAT_AETHON_IS = [
     'An open-set anomaly screening and candidate-prioritization framework.',
     'A computational instrument that helps astronomers focus limited attention.',
-    'An unsupervised baseline model capturing normal spectrotemporal sky topology.',
+    'A set of detectors that compare each part of an observation with the rest.',
     'A provenance preservation system ensuring all candidates are reproducible.',
     'A human-in-the-loop workstation built on epistemological humility.',
   ];

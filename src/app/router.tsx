@@ -8,6 +8,8 @@ const DiscoverPage = lazy(() => import('@/pages/Discover/index.tsx'));
 const CandidatesPage = lazy(() => import('@/pages/Candidates/index.tsx'));
 const AnalysisPage = lazy(() => import('@/pages/Analysis/index.tsx'));
 const ArchivePage = lazy(() => import('@/pages/Archive/index.tsx'));
+const CadencePage = lazy(() => import('@/pages/Cadence/index.tsx'));
+const Blc1Page = lazy(() => import('@/pages/Blc1/index.tsx'));
 const ModelPage = lazy(() => import('@/pages/Model/index.tsx'));
 const AboutPage = lazy(() => import('@/pages/About/index.tsx'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound/index.tsx'));
@@ -87,6 +89,22 @@ const router = createBrowserRouter([
         element: (
           <LazyRoute>
             <AnalysisPage />
+          </LazyRoute>
+        ),
+      },
+      {
+        path: 'cadence',
+        element: (
+          <LazyRoute>
+            <CadencePage />
+          </LazyRoute>
+        ),
+      },
+      {
+        path: 'blc1',
+        element: (
+          <LazyRoute>
+            <Blc1Page />
           </LazyRoute>
         ),
       },

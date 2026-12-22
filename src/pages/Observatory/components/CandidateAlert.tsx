@@ -1,65 +1,47 @@
 import { Link } from 'react-router';
 import { motion } from 'motion/react';
-import type { ObservationData } from '../types.ts';
-import { Button } from '@/components/ui/Button.tsx';
 import { Radio } from 'lucide-react';
 
+import { Button } from '@/components/ui/Button.tsx';
+import { PriorityTag } from '@/components/PriorityTag.tsx';
+import { candidateFacts, formatDrift, formatMHz } from '@/lib/candidates.ts';
+import type { Candidate } from '@/types/schemas.ts';
+
 export interface CandidateAlertProps {
-  observation: ObservationData;
+  /** Best score first, at least one. */
+  candidates: Candidate[];
 }
 
-export function CandidateAlert({ observation }: CandidateAlertProps) {
+export function CandidateAlert({ candidates }: CandidateAlertProps) {
+  const facts = candidateFacts(candidates[0]);
   return (
     <motion.div
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.15, ease: 'easeOut' }}
-      className="rounded-[2px] border border-[#E8D2A3] bg-[#FDF8EE] p-4 select-none font-sans"
+      className="rounded-[2px] border border-[#E8D2A3] bg-[#FDF8EE] p-4 font-sans flex flex-col sm:flex-row sm:items-center justify-between gap-4"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {/* Left: Candidate Identification */}
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Radio className="h-3.5 w-3.5 text-[#C19348]" />
-            <span className="text-xs font-medium text-[#C19348]">Candidate event detected</span>
-            <span className="text-[#D6D2C9]">|</span>
-            <span className="rounded-[2px] border border-[#E8D2A3] bg-[#FAF3E3] px-1.5 py-0.5 text-[10px] font-mono text-[#C19348]">
-              Priority: {observation.priority.toLowerCase()}
-            </span>
-          </div>
-
-          <p className="text-xs text-[#17202A] leading-relaxed">
-            {observation.anomaly.classificationLabel || 'Candidate spectral region'} isolated in
-            observation window
-            {observation.driftRateHzPerSec != null ? (
-              <>
-                {' '}
-                with estimated Doppler drift of{' '}
-                <span className="font-mono text-[#C19348] font-medium tabular-nums">
-                  {observation.driftRateHzPerSec > 0 ? '+' : ''}
-                  {observation.driftRateHzPerSec.toFixed(2)} Hz/s
-                </span>
-                .
-              </>
-            ) : (
-              <>
-                {' '}
-                (Doppler drift: <span className="font-mono text-[#56616A]">Not measured</span>).
-              </>
-            )}
-          </p>
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <Radio className="h-3.5 w-3.5 text-[#9E6E20]" />
+          <span className="text-xs font-medium text-[#9E6E20]">
+            {candidates.length === 1
+              ? '1 candidate saved'
+              : `${candidates.length} candidates saved, best one shown`}
+          </span>
+          <PriorityTag priority={facts.priority} />
         </div>
-
-        {/* Right: The Next Action */}
-        <div className="shrink-0">
-          <Link to={`/analysis/${observation.id}`}>
-            <Button variant="primary" size="md" withArrow>
-              Open detailed analysis
-            </Button>
-          </Link>
-        </div>
+        <p className="text-xs text-[#17202A] leading-relaxed">
+          Signal at {formatMHz(facts.frequencyMHz, 'an unknown frequency')}, drift{' '}
+          {formatDrift(facts.driftRateHzPerSec, 'not measured')}
+          {facts.matchesInterference && '. It matches an interference rule'}.
+        </p>
       </div>
+      <Link to={`/analysis/${candidates[0].candidate_id}`} className="shrink-0">
+        <Button variant="primary" size="md" withArrow>
+          Open detailed analysis
+        </Button>
+      </Link>
     </motion.div>
   );
 }

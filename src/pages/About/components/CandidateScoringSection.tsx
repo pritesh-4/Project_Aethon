@@ -1,5 +1,6 @@
 import { CANDIDATE_LIFECYCLE_STAGES } from '../data/dossierData.ts';
 import { AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router';
 
 export function CandidateScoringSection() {
   return (
@@ -13,46 +14,45 @@ export function CandidateScoringSection() {
           Evidence Formulation & The BLC1 Case Study
         </h2>
         <p className="text-xs text-[#7E8B96] font-mono">
-          Composite score formulation, why machine ranking requires human review, and lessons from
-          the BLC1 verification.
+          How the score is built, why a person decides, and what the blc1 case teaches.
         </p>
       </div>
 
       {/* Conceptual Candidate Scoring Formula */}
       <div className="space-y-4 text-base text-[#56616A] leading-relaxed font-sans">
         <p>
-          A raw anomaly score alone cannot prioritize observations effectively: high-energy radar
-          bursts and satellite flybys produce massive mathematical reconstruction errors despite
-          being terrestrial contaminants. AETHON aggregates multiple physical indicators into a{' '}
-          <strong className="text-[#17202A]">Composite Candidate Score</strong>:
+          An anomaly score alone is a poor guide: radar and satellites are very unusual and still
+          come from Earth. AETHON therefore adds several kinds of evidence to a{' '}
+          <strong className="text-[#17202A]">priority score</strong> from 0 to 100:
         </p>
 
         {/* Math Callout Box */}
         <div className="p-4 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[2px] font-mono text-xs text-[#17202A] space-y-2 my-3">
-          <div className="text-[10px] text-[#7E8B96]">CONCEPTUAL EVIDENCE WEIGHTING FORMULA:</div>
+          <div className="text-[10px] text-[#7E8B96]">SCORING POLICY 1.1.0</div>
           <div className="text-sm font-semibold text-[#376A9B] py-1">
-            S_candidate = w_1 · A_anomaly + w_2 · D_drift + w_3 · P_persist - λ_RFI · C_catalog
+            score = (anomaly + drift + persistence + quality) × ON/OFF × interference
           </div>
           <div className="grid sm:grid-cols-2 gap-2 pt-2 border-t border-[#E4E1D9] text-[11px] text-[#56616A]">
             <div>
-              <strong>A_anomaly:</strong> Unsupervised novelty metric in [0, 1]
+              <strong>Anomaly, up to 35:</strong> strength of the detections
             </div>
             <div>
-              <strong>D_drift:</strong> Consistency with celestial Doppler acceleration
+              <strong>Drift, up to 25:</strong> a straight, well-measured drift
             </div>
             <div>
-              <strong>P_persist:</strong> Temporal continuity across scan duration
+              <strong>Persistence, up to 20:</strong> how much of the time it is present
             </div>
             <div>
-              <strong>C_catalog:</strong> Correlation against known satellite ephemerides
+              <strong>Quality, up to 20:</strong> how clean the data around it are
             </div>
           </div>
         </div>
 
         <p className="text-xs text-[#7E8B96] italic font-sans">
-          Note: In the current prototype, weights (w₁, w₂, w₃, λ_RFI) are configured as operational
-          heuristics for the demonstration interface. Future research requires empirical calibration
-          against verified synthetic injection benchmarks.
+          The weights are a judgement, not a calibration. A match with an interference rule or a
+          detection away from the target scales the score down. A signal seen again in another
+          observation can add up to 10 points. Without drift or persistence evidence a candidate
+          cannot leave the Low band.
         </p>
       </div>
 
@@ -63,22 +63,21 @@ export function CandidateScoringSection() {
           <span>Case Study in Scientific Verification: Breakthrough Listen BLC1</span>
         </div>
         <p className="text-xs sm:text-sm text-[#56616A] leading-relaxed">
-          In 2020, Breakthrough Listen detected <strong className="text-[#17202A]">BLC1</strong>, a
-          narrowband 982 MHz signal exhibiting continuous Doppler drift that appeared only when the
-          Parkes radio telescope was pointed toward Proxima Centauri. The signal passed all initial
-          automated threshold screens and seemed to be an exceptional extraterrestrial candidate.
+          In data from April 2019, Breakthrough Listen found{' '}
+          <strong className="text-[#17202A]">blc1</strong>, a narrow drifting signal near 982 MHz
+          that appeared only while the Parkes telescope pointed at Proxima Centauri. It passed the
+          automated screens.
         </p>
         <p className="text-xs sm:text-sm text-[#56616A] leading-relaxed">
-          Subsequent exhaustive investigation by Sheikh et al. (2021) revealed that BLC1 was not
-          extraterrestrial. By analyzing wideband archives across hundreds of hours, researchers
-          discovered a family of identical drifting signals spaced at arithmetic intervals, traced
-          to an uncatalogued local ground electronic device whose oscillators suffered
-          intermodulation distortion.
+          Sheikh et al. (2021) then found 36 look-alikes at other frequencies, which also appeared
+          while the telescope looked elsewhere. They concluded that blc1 was an intermodulation
+          product of local interference.
         </p>
-        <div className="p-2.5 bg-[#EAE7E0]/60 rounded-[2px] text-xs text-[#17202A] font-medium font-serif italic">
-          “The BLC1 investigation demonstrates why an automated anomaly flag is the beginning of a
-          scientific inquiry, never its conclusion. Independent pointings, intermodulation checks,
-          and human discernment are non-negotiable.”
+        <div className="p-2.5 bg-[#EAE7E0]/60 rounded-[2px] text-xs text-[#17202A]">
+          An automated flag starts an investigation; it does not end one.{' '}
+          <Link to="/blc1" className="text-[#376A9B] underline underline-offset-2">
+            Follow blc1 step by step
+          </Link>
         </div>
       </div>
 
@@ -86,10 +85,10 @@ export function CandidateScoringSection() {
       <figure className="my-6 p-5 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[3px] space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono border-b border-[#E4E1D9] pb-2.5">
           <span className="font-semibold text-[#17202A]">
-            FIGURE 05 — The 7-Stage Candidate Lifecycle & Disposition
+            FIGURE 05 — Review states of a candidate
           </span>
           <span className="px-2 py-0.5 rounded-[2px] bg-[#EAE7E0] text-[#56616A] text-[10px]">
-            STATUS: SCIENTIFIC PROTOCOL
+            IMPLEMENTED
           </span>
         </div>
 
@@ -102,14 +101,12 @@ export function CandidateScoringSection() {
               <div className="space-y-0.5 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[#376A9B] font-semibold text-[11px]">
-                    STAGE {stg.step}
+                    {stg.step}
                   </span>
                   <span className="font-semibold text-[#17202A] text-xs">{stg.title}</span>
                 </div>
                 <p className="text-[#56616A] text-[11.5px] leading-relaxed">{stg.description}</p>
-                <div className="text-[10.5px] text-[#7E8B96] font-mono">
-                  Gate Criteria: {stg.criteria}
-                </div>
+                <div className="text-[10.5px] text-[#7E8B96] font-mono">Rule: {stg.criteria}</div>
               </div>
 
               <div className="shrink-0 self-start sm:self-center">
@@ -122,10 +119,8 @@ export function CandidateScoringSection() {
         </div>
 
         <figcaption className="text-xs text-[#7E8B96] leading-relaxed pt-2 border-t border-[#E4E1D9]">
-          <strong className="text-[#56616A]">Lifecycle Rule:</strong> System terminal states are
-          strictly confined to <em>Confirmed / Supported</em>, <em>Rejected / RFI Artifact</em>, or{' '}
-          <em>Unresolved</em>. AETHON will never assign autonomous labels such as "Confirmed
-          Technosignature" without independent consortium confirmation.
+          There is no state called “confirmed”. AETHON can sort and document signals; it cannot
+          establish where one comes from.
         </figcaption>
       </figure>
     </section>

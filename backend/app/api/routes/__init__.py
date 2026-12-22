@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import candidates, health, observations, public_datasets
+from app.api.routes import cadences, candidates, health, observations, public_datasets
 
 api_router = APIRouter()
 
@@ -14,6 +14,9 @@ api_router.include_router(observations.router)
 
 # Include scientific candidate routes (e.g. /api/candidates)
 api_router.include_router(candidates.router)
+
+# Include ON/OFF comparison routes (e.g. /api/cadences)
+api_router.include_router(cadences.router)
 
 # Include public astronomy dataset routes (e.g. /api/public-datasets)
 api_router.include_router(public_datasets.router)

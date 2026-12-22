@@ -80,7 +80,8 @@ class RFIEvaluationResult(BaseModel):
         ..., description="True if one or more high-confidence RFI rules matched"
     )
     overall_rfi_confidence: float = Field(
-        ..., description="Aggregate probability/confidence of terrestrial origin [0.0, 1.0]"
+        ...,
+        description="Combined weight of matched rules [0.0, 1.0]; a heuristic, not a probability",
     )
     disposition_downgrade_recommended: bool = Field(
         ..., description="True if candidate should be transitioned to LIKELY_INTERFERENCE"
@@ -264,11 +265,13 @@ def evaluate_terrestrial_rfi_rules(
         ]
         if diffs:
             min_diff = min(diffs)
-            # Check if differences are integer multiples of min_diff
+            # Differences must be integer multiples of min_diff. The tolerance scales with the
+            # spacing: a fixed 50 Hz accepted every difference once carriers were < 100 Hz apart.
+            tolerance = min(50.0, 0.02 * min_diff)
             multiples_count = sum(
-                1 for d in diffs if abs(d - round(d / min_diff) * min_diff) < 50.0
+                1 for d in diffs if abs(d - round(d / min_diff) * min_diff) <= tolerance
             )
-            if multiples_count >= 2:
+            if multiples_count >= max(2, len(diffs) / 2):
                 matched_comb = True
                 rule_matches.append(
                     RFIRuleMatch(
@@ -308,7 +311,7 @@ def evaluate_terrestrial_rfi_rules(
             "Candidate does not match known local interference signatures."
         )
     else:
-        # Combine probabilities using independent noisy-OR model: P = 1 - prod(1 - p_i)
+        # Noisy-OR keeps the combined rule weight below 1: w = 1 - prod(1 - w_i)
         unconf = 1.0
         for m in active_matches:
             unconf *= 1.0 - m.confidence

@@ -124,6 +124,54 @@ def extract_window_features(
     return features
 
 
+def extract_features_batch(windows: np.ndarray) -> np.ndarray:
+    """Vectorised `extract_window_features` for equally sized, finite, unmasked windows.
+
+    Args:
+        windows: Array of shape (n_windows, n_time, n_freq).
+
+    Returns:
+        Matrix (n_windows, n_features) ordered by FEATURE_NAMES, equal to the scalar path.
+    """
+    w = np.asarray(windows, dtype=np.float64)
+    n_w, n_t, _ = w.shape
+    flat = w.reshape(n_w, -1)
+
+    med = np.median(flat, axis=1)
+    mad = np.median(np.abs(flat - med[:, None]), axis=1)
+    sigma = mad * NORMAL_CONSISTENCY_FACTOR
+    denom = np.maximum(1e-12, sigma)
+    p25, p75, p95 = np.percentile(flat, [25, 75, 95], axis=1)
+
+    chan_medians = np.median(w, axis=1)
+    chan_energy = np.maximum(0.0, w - med[:, None, None]).sum(axis=1)
+    total_energy = chan_energy.sum(axis=1)
+    has_energy = total_energy > 1e-12
+    concentration = np.where(
+        has_energy,
+        chan_energy.max(axis=1) / np.where(has_energy, total_energy, 1.0),
+        1.0 / w.shape[2],
+    )
+    peak_col = np.take_along_axis(w, chan_medians.argmax(axis=1)[:, None, None], axis=2)[:, :, 0]
+    time_profile = np.median(w, axis=2)
+    profile_mad = np.median(np.abs(time_profile - np.median(time_profile, axis=1)[:, None]), axis=1)
+
+    columns = {
+        "median_level": med,
+        "mad_dispersion": mad,
+        "robust_sigma": sigma,
+        "iqr_range": np.maximum(0.0, p75 - p25),
+        "upper_quantile_contrast": np.maximum(0.0, (p95 - med) / denom),
+        "peak_snr": np.maximum(0.0, (flat.max(axis=1) - med) / denom),
+        "elevated_sample_fraction": (flat > (med + 3.0 * denom)[:, None]).mean(axis=1),
+        "channel_peak_contrast": np.maximum(0.0, (chan_medians.max(axis=1) - med) / denom),
+        "narrowband_concentration": concentration,
+        "temporal_persistence": (peak_col > (med + 2.0 * denom)[:, None]).sum(axis=1) / n_t,
+        "temporal_variability": profile_mad / denom,
+    }
+    return np.round(np.column_stack([columns[name] for name in FEATURE_NAMES]), 6)
+
+
 def feature_dict_to_array(feature_dict: dict[str, float]) -> np.ndarray:
     """Convert feature dictionary to ordered 1D numpy vector according to FEATURE_NAMES."""
     return np.array([feature_dict[name] for name in FEATURE_NAMES], dtype=np.float64)

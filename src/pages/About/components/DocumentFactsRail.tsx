@@ -35,7 +35,7 @@ export function DocumentFactsRail() {
         <div className="space-y-2 text-[11px]">
           <div>
             <span className="text-[#7E8B96] block text-[10px] font-mono">OBSERVABLE MATRIX</span>
-            <span className="font-mono text-[#17202A]">Time × Freq × Stokes</span>
+            <span className="font-mono text-[#17202A]">Time × Frequency</span>
           </div>
 
           <div>
@@ -50,7 +50,7 @@ export function DocumentFactsRail() {
 
           <div>
             <span className="text-[#7E8B96] block text-[10px] font-mono">DISCOVERY METHOD</span>
-            <span className="text-[#17202A]">Normality Manifold Deviation</span>
+            <span className="text-[#17202A]">Outliers + drift integration</span>
           </div>
 
           <div>
@@ -63,7 +63,7 @@ export function DocumentFactsRail() {
       {/* Target Telescopes */}
       <div className="p-3 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[2px] space-y-1.5 text-[11px]">
         <span className="text-[#7E8B96] block text-[10px] font-mono font-semibold uppercase">
-          Target Facilities
+          Data tried from
         </span>
         <ul className="text-[#56616A] space-y-1">
           <li className="flex items-center gap-1.5">
@@ -72,11 +72,11 @@ export function DocumentFactsRail() {
           </li>
           <li className="flex items-center gap-1.5">
             <span className="h-1 w-1 rounded-full bg-[#376A9B]" />
-            <span>MeerKAT Radio Telescope</span>
+            <span>Parkes (Murriyang)</span>
           </li>
           <li className="flex items-center gap-1.5">
             <span className="h-1 w-1 rounded-full bg-[#376A9B]" />
-            <span>Parkes Observatory (Murriyang)</span>
+            <span>GMRT and ASKAP</span>
           </li>
         </ul>
       </div>

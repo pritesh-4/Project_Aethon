@@ -21,8 +21,7 @@ export function ArchiveHeader({ stats }: ArchiveHeaderProps) {
               Archive
             </h1>
             <p className="text-sm text-[#56616A] leading-relaxed mt-1 max-w-xl">
-              Chronological research ledger of astronomical pointings, anomaly classifications, and
-              candidate records.
+              Every stored observation, its analysis state and the candidates found in it.
             </p>
           </div>
 
@@ -30,7 +29,7 @@ export function ArchiveHeader({ stats }: ArchiveHeaderProps) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-[#56616A] self-start sm:self-auto">
             <span>
               <strong className="text-[#17202A] font-semibold">{stats.totalObservations}</strong>{' '}
-              pointings
+              observations
             </span>
             <span className="text-[#D6D2C9]">·</span>
             <span>

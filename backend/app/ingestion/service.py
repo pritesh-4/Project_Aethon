@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter
 from app.ingestion.adapters.filterbank import FilterbankAdapter
 from app.ingestion.adapters.fits import FitsAdapter
+from app.ingestion.adapters.hdf5 import Hdf5Adapter
 from app.ingestion.exceptions import (
     EmptyFileError,
     FileSizeExceededError,
@@ -34,6 +36,8 @@ SUPPORTED_EXTENSIONS: dict[str, str] = {
     ".fil": "fil",
     ".fits": "fits",
     ".fit": "fits",
+    ".h5": "h5",
+    ".hdf5": "h5",
 }
 
 
@@ -63,6 +67,7 @@ class IngestionService:
         self._adapters: dict[str, BaseFormatAdapter] = {
             "fil": FilterbankAdapter(),
             "fits": FitsAdapter(),
+            "h5": Hdf5Adapter(),
         }
 
     async def ingest_file(self, upload_file: UploadFile) -> ObservationRecordResponse:
@@ -136,15 +141,20 @@ class IngestionService:
                     details={"filename": clean_name},
                 )
 
-            # Scientific format parsing & metadata extraction
+            sha256_digest = hasher.hexdigest()
+            known = self.repository.get_observation_by_sha256(sha256_digest)
+            if known and self.repository.get_source_file_path(known.id):
+                logger.info("Upload %s is already stored as %s", clean_name, known.id)
+                return known.model_copy(update={"is_duplicate": True})
+
             logger.info(
                 "Parsing %s (%d bytes) with %s adapter", clean_name, bytes_written, format_code
             )
-            parsed = adapter.parse(temp_path)
+            # Parsing reads the file; off the event loop it cannot stall other requests
+            parsed = await run_in_threadpool(adapter.parse, temp_path)
 
             # Create internal record
             obs_id = str(uuid.uuid4())
-            sha256_digest = hasher.hexdigest()
             now_utc = datetime.now(UTC)
 
             internal_record = ObservationRecordInternal(
@@ -162,7 +172,9 @@ class IngestionService:
             )
 
             # Atomic move from temp staging to persistent storage & SQLite commit
-            response = self.repository.save_observation(internal_record, temp_path)
+            response = await run_in_threadpool(
+                self.repository.save_observation, internal_record, temp_path
+            )
             logger.info(
                 "Successfully ingested observation %s (SHA: %s)", obs_id, sha256_digest[:12]
             )

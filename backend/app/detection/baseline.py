@@ -12,6 +12,8 @@ from app.detection.features import (
 from app.detection.schemas import DetectionEvidence
 from app.processing.statistics import compute_mad
 
+MEAN_AD_CONSISTENCY_FACTOR: float = 1.253314
+
 
 class StatisticalBaselineDetector:
     """Distribution-free robust statistical baseline detector.
@@ -67,6 +69,10 @@ class StatisticalBaselineDetector:
                 mad = compute_mad(finite_col, median=med)
 
             sigma = mad * NORMAL_CONSISTENCY_FACTOR
+            if sigma == 0.0 and finite_col.size:
+                # Discrete features (e.g. temporal_persistence) often have MAD = 0 although they
+                # do vary. Mean absolute deviation is the standard fallback (Iglewicz & Hoaglin).
+                sigma = float(np.mean(np.abs(finite_col - med))) * MEAN_AD_CONSISTENCY_FACTOR
             self.reference_medians[feat_name] = med
             self.reference_mads[feat_name] = mad
             self.reference_sigmas[feat_name] = sigma
@@ -97,60 +103,46 @@ class StatisticalBaselineDetector:
         if not features_list:
             return []
 
-        results: list[DetectionEvidence] = []
+        mat = np.array(
+            [[f.get(name, 0.0) for name in self.feature_names] for f in features_list],
+            dtype=np.float64,
+        )
+        scores, z = self.score_matrix(mat)
+        return [self.build_evidence(scores[i], z[i]) for i in range(len(features_list))]
+
+    def score_matrix(self, mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return composite scores (n,) and per-feature z-scores (n, n_features)."""
+        medians = np.array([self.reference_medians[n] for n in self.feature_names])
+        sigmas = np.array([self.reference_sigmas[n] for n in self.feature_names])
+        deviation = np.abs(mat - medians)
+        z = np.where(deviation < 1e-12, 0.0, deviation / np.maximum(1e-3, sigmas))
+        return (z.max(axis=1) if self.config.aggregation == "max" else z.mean(axis=1)), z
+
+    def build_evidence(self, score: float, z_scores: np.ndarray) -> DetectionEvidence:
+        """Explain one composite score."""
         threshold = self.config.mad_threshold
-
-        for feat_dict in features_list:
-            z_scores: dict[str, float] = {}
-
-            for feat_name in self.feature_names:
-                val = feat_dict.get(feat_name, 0.0)
-                ref_med = self.reference_medians[feat_name]
-                ref_sigma = self.reference_sigmas[feat_name]
-
-                if abs(val - ref_med) < 1e-12:
-                    z = 0.0
-                else:
-                    denom = max(1e-3, ref_sigma)
-                    z = float(abs(val - ref_med) / denom)
-
-                z_scores[feat_name] = z
-
-            # Aggregate composite score
-            z_vals = list(z_scores.values())
-            if self.config.aggregation == "max":
-                composite_score = float(np.max(z_vals))
-            else:  # robust_mean
-                composite_score = float(np.mean(z_vals))
-
-            # Deterministic top contributing feature
-            top_feature = max(z_scores.items(), key=lambda item: (item[1], item[0]))
-            is_anomalous = composite_score >= threshold
-
-            rationale = (
+        composite_score = float(score)
+        is_anomalous = composite_score >= threshold
+        top_z, top_feature = max(zip(z_scores.tolist(), self.feature_names, strict=True))
+        return DetectionEvidence(
+            detector_name="statistical_baseline",
+            anomaly_score=round(composite_score, 6),
+            threshold_used=round(threshold, 6),
+            is_anomalous=is_anomalous,
+            score_semantics="higher_indicates_more_anomalous",
+            decision_rationale=(
                 f"Composite MAD score {composite_score:.2f} "
                 f"{'>=' if is_anomalous else '<'} threshold {threshold:.2f} "
-                f"(top deviation: {top_feature[0]} at z={top_feature[1]:.2f})"
-            )
-
-            evidence = DetectionEvidence(
-                detector_name="statistical_baseline",
-                anomaly_score=round(composite_score, 6),
-                threshold_used=round(threshold, 6),
-                is_anomalous=is_anomalous,
-                score_semantics="higher_indicates_more_anomalous",
-                decision_rationale=rationale,
-                parameters={
-                    "aggregation": self.config.aggregation,
-                    "reference_mode": self.config.reference_mode,
-                    "reference_sample_count": self.reference_sample_count,
-                    "top_contributing_feature": top_feature[0],
-                    "top_feature_deviation": round(top_feature[1], 4),
-                },
-            )
-            results.append(evidence)
-
-        return results
+                f"(top deviation: {top_feature} at z={top_z:.2f})"
+            ),
+            parameters={
+                "aggregation": self.config.aggregation,
+                "reference_mode": self.config.reference_mode,
+                "reference_sample_count": self.reference_sample_count,
+                "top_contributing_feature": top_feature,
+                "top_feature_deviation": round(top_z, 4),
+            },
+        )
 
     def fit_and_score(
         self,

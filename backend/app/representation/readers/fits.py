@@ -1,6 +1,5 @@
 """Radio-observation FITS (.fits, .fit) bounded slice reader implementation."""
 
-import gc
 from pathlib import Path
 
 import astropy.io.fits as fits
@@ -130,7 +129,6 @@ class FitsSliceReader(BaseSliceReader):
                 except Exception:
                     pass
                 del hdul
-                gc.collect()
 
     def _read_spectral_image(
         self,

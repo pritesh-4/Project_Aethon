@@ -177,4 +177,19 @@ def compute_robust_z_scores(
         s = scale
 
     safe_scale = max(s, epsilon)
-    return (arr - c) / safe_scale
+    z_scores: np.ndarray = (arr - c) / safe_scale
+    return z_scores
+
+
+def dither_quantised(values: np.ndarray) -> np.ndarray:
+    """Spread integer samples evenly over their rounding interval, in a copy.
+
+    8-bit recordings often use only a few levels, so medians and MADs jump between whole
+    numbers and ordinary noise looks like an outlier. Dither restores a smooth distribution.
+    Non-integer and constant arrays are returned unchanged; the result is reproducible.
+    """
+    finite = values[np.isfinite(values)]
+    if finite.size == 0 or finite.min() == finite.max() or np.any(finite != np.rint(finite)):
+        return values
+    noise = np.random.default_rng(0).random(values.shape, dtype=np.float32)
+    return np.asarray(values + noise - 0.5)

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import astropy.io.fits as fits
+import h5py
 import numpy as np
 from astropy.coordinates import Angle
 from blimpy import Waterfall
@@ -21,8 +22,14 @@ def create_synthetic_filterbank(
     telescope_id: int | None = 6,
     ra_str: str | None = "19h50m47s",
     dec_str: str | None = "08d52m06s",
+    values: np.ndarray | None = None,
 ) -> Path:
-    """Generate a genuine synthetic SIGPROC filterbank (.fil) file via blimpy."""
+    """Generate a genuine synthetic SIGPROC filterbank (.fil) file via blimpy.
+
+    `values` is optional canonical data [time, ascending frequency]; it sets both dimensions.
+    """
+    if values is not None:
+        n_ints, nchans = values.shape
     header: dict[str, Any] = {
         "fch1": fch1,
         "foff": foff,
@@ -43,8 +50,42 @@ def create_synthetic_filterbank(
         header["src_dej"] = Angle(dec_str)
 
     data = np.ones((n_ints, 1, nchans), dtype=np.float32)
+    if values is not None:
+        data[:, 0, :] = values[:, ::-1] if foff < 0 else values
     wf = Waterfall(header_dict=header, data_array=data)
     wf.write_to_fil(str(file_path))
+    return file_path
+
+
+def create_synthetic_hdf5(
+    file_path: Path,
+    values: np.ndarray,
+    foff: float = -0.05,
+    fch1: float = 1420.0,
+    tsamp: float = 0.5,
+    tstart: float = 59000.0,
+    source_name: str = "VOYAGER-1",
+    **compression: Any,
+) -> Path:
+    """Write canonical data [time, ascending frequency] as a Breakthrough Listen style .h5."""
+    stored = values[:, ::-1] if foff < 0 else values
+    with h5py.File(file_path, "w") as h5:
+        data = h5.create_dataset(
+            "data", data=stored[:, None, :].astype(np.float32), chunks=True, **compression
+        )
+        data.attrs.update(
+            fch1=fch1,
+            foff=foff,
+            nchans=values.shape[1],
+            nifs=1,
+            nbits=32,
+            tsamp=tsamp,
+            tstart=tstart,
+            source_name=source_name,
+            telescope_id=6,
+            src_raj="19:50:47",
+            src_dej="08:52:06",
+        )
     return file_path
 
 

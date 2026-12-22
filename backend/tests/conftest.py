@@ -1,12 +1,50 @@
 """Pytest fixtures for AETHON backend test suite."""
 
+import os
+import socket
+import tempfile
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
+
+# Storage must point away from backend/data before app.core.config builds its global settings.
+_SESSION_DIR = tempfile.TemporaryDirectory(prefix="aethon-tests-", ignore_cleanup_errors=True)
+
+
+def _storage_env(root: Path) -> dict[str, str]:
+    return {
+        "DATA_DIR": str(root),
+        "OBSERVATIONS_DIR": str(root / "observations"),
+        "TEMP_UPLOAD_DIR": str(root / "tmp"),
+        "DB_PATH": str(root / "aethon.db"),
+    }
+
+
+os.environ.update(_storage_env(Path(_SESSION_DIR.name)))
+
+# ruff: noqa: E402
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
+
+
+@pytest.fixture(autouse=True)
+def isolated_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every test its own storage; no test may touch the developer's data."""
+    for key, value in _storage_env(tmp_path / "storage").items():
+        monkeypatch.setenv(key, value)
+
+
+@pytest.fixture(autouse=True)
+def offline_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve every hostname to a public address so tests never wait on real DNS."""
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, *a, **k: [(socket.AF_INET, 0, 0, "", ("128.32.18.1", port))],
+    )
 
 
 @pytest.fixture

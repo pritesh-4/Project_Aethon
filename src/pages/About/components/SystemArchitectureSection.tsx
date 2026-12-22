@@ -3,7 +3,7 @@ import { ARCHITECTURE_STAGES } from '../data/dossierData.ts';
 import { Layers } from 'lucide-react';
 
 export function SystemArchitectureSection() {
-  const [selectedStageId, setSelectedStageId] = useState<string>('stage-5');
+  const [selectedStageId, setSelectedStageId] = useState<string>('stage-1');
 
   const selectedStage =
     ARCHITECTURE_STAGES.find((s) => s.id === selectedStageId) || ARCHITECTURE_STAGES[0];
@@ -16,11 +16,10 @@ export function SystemArchitectureSection() {
           06 / System Architecture
         </div>
         <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#17202A] tracking-tight">
-          Interactive End-to-End Pipeline & Physical Mapping
+          The Pipeline Step by Step
         </h2>
         <p className="text-xs text-[#7E8B96] font-mono">
-          Interactive ten-stage telemetry lifecycle and the physical-to-computational
-          transformation.
+          The ten steps from a file to a reviewed candidate.
         </p>
       </div>
 
@@ -28,14 +27,14 @@ export function SystemArchitectureSection() {
       <div className="p-5 bg-[#FAF8F5] border border-[#D6D2C9] rounded-[3px] space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono border-b border-[#E4E1D9] pb-2.5">
           <span className="font-semibold text-[#17202A]">
-            FIGURE 03 — Physical World to Computational Discovery Mapping
+            FIGURE 03 — From radio waves to a candidate
           </span>
           <span className="px-2 py-0.5 rounded-[2px] bg-[#EAE7E0] text-[#56616A] text-[10px]">
-            STATUS: MATHEMATICAL TRANSFORMATION
+            1–2 HAPPEN AT THE TELESCOPE
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center text-xs">
           <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] space-y-1">
             <span className="font-mono text-[9.5px] text-[#7E8B96] block">1. PHYSICAL</span>
             <span className="font-semibold text-[#17202A] block text-xs">Antenna Voltage</span>
@@ -44,28 +43,26 @@ export function SystemArchitectureSection() {
 
           <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] space-y-1">
             <span className="font-mono text-[9.5px] text-[#7E8B96] block">2. DIGITIZED</span>
-            <span className="font-semibold text-[#17202A] block text-xs">Channelized PFB</span>
-            <span className="text-[10px] text-[#56616A] block">
-              Complex spectra in discrete bins
-            </span>
+            <span className="font-semibold text-[#17202A] block text-xs">Frequency channels</span>
+            <span className="text-[10px] text-[#56616A] block">Split by the telescope backend</span>
           </div>
 
           <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] space-y-1">
             <span className="font-mono text-[9.5px] text-[#7E8B96] block">3. SCIENTIFIC</span>
             <span className="font-semibold text-[#17202A] block text-xs">Dynamic Spectrum</span>
-            <span className="text-[10px] text-[#56616A] block">Time × Freq × Stokes matrix</span>
+            <span className="text-[10px] text-[#56616A] block">Power by time and frequency</span>
           </div>
 
           <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] space-y-1">
-            <span className="font-mono text-[9.5px] text-[#7E8B96] block">4. LEARNED</span>
-            <span className="font-semibold text-[#17202A] block text-xs">Latent Vector z</span>
-            <span className="text-[10px] text-[#56616A] block">Compressed manifold in R^512</span>
+            <span className="font-mono text-[9.5px] text-[#7E8B96] block">4. MEASURED</span>
+            <span className="font-semibold text-[#17202A] block text-xs">Window features</span>
+            <span className="text-[10px] text-[#56616A] block">11 numbers per window</span>
           </div>
 
           <div className="p-3 bg-[#F4F1EA] border border-[#E4E1D9] rounded-[2px] space-y-1">
-            <span className="font-mono text-[9.5px] text-[#7E8B96] block">5. NOVELTY</span>
-            <span className="font-semibold text-[#17202A] block text-xs">Anomaly Space</span>
-            <span className="text-[10px] text-[#56616A] block">Residual L2 + density distance</span>
+            <span className="font-mono text-[9.5px] text-[#7E8B96] block">5. UNUSUAL</span>
+            <span className="font-semibold text-[#17202A] block text-xs">Detections</span>
+            <span className="text-[10px] text-[#56616A] block">Outliers and drift tracks</span>
           </div>
 
           <div className="p-3 bg-[#376A9B]/10 border border-[#376A9B]/30 rounded-[2px] space-y-1">
@@ -83,7 +80,7 @@ export function SystemArchitectureSection() {
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-mono font-semibold text-[#17202A] uppercase tracking-wider flex items-center gap-1.5">
             <Layers className="h-4 w-4 text-[#376A9B]" />
-            <span>Interactive 10-Stage System Architecture (Click a stage to inspect)</span>
+            <span>The ten steps (select one to read more)</span>
           </h3>
           <span className="text-[11px] font-mono text-[#7E8B96]">
             STAGE {selectedStage.number} OF 10 SELECTED

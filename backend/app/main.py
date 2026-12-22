@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.analysis.exceptions import AnalysisError
+from app.api.deps import init_services
 from app.api.routes import api_router, health
 from app.candidates.exceptions import (
     AssessmentNotFoundError,
@@ -20,17 +21,24 @@ from app.candidates.exceptions import (
     IneligibleDetectionError,
     InvalidCandidateStateTransitionError,
 )
-from app.candidates.repository import CandidateRepository
 from app.core.config import Settings
 from app.core.config import settings as default_settings
 from app.core.logging import get_logger, setup_logging
 from app.detection.exceptions import DetectionError
 from app.ingestion.exceptions import IngestionError
+from app.processing.exceptions import ProcessingError
 from app.representation.exceptions import RepresentationError
 from app.schemas.error import ApiErrorResponse
-from app.storage.repository import ObservationRepository
 
 logger = get_logger("main")
+
+DOMAIN_ERRORS = (
+    IngestionError,
+    RepresentationError,
+    ProcessingError,
+    DetectionError,
+    AnalysisError,
+)
 
 
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
@@ -77,17 +85,13 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         Path(app_settings.observations_dir).mkdir(parents=True, exist_ok=True)
         Path(app_settings.temp_upload_dir).mkdir(parents=True, exist_ok=True)
         Path(app_settings.db_path).parent.mkdir(parents=True, exist_ok=True)
-        repo = ObservationRepository(
-            db_path=Path(app_settings.db_path),
-            observations_dir=Path(app_settings.observations_dir),
-        )
-        repo.init_db()
-        cand_repo = CandidateRepository(db_path=Path(app_settings.db_path))
-        cand_repo.init_db()
+        init_services(app, app_settings)
+        app.state.run_manager.recover()
 
         yield
         # Shutdown phase
         logger.info("Shutting down %s", app_settings.app_name)
+        app.state.run_manager.shutdown()
 
     application = FastAPI(
         title=app_settings.app_name,
@@ -141,70 +145,35 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             code="VALIDATION_ERROR",
             status=422,
             timestamp=datetime.now(UTC),
-            details={"errors": exc.errors(), "path": request.url.path},
+            # Raw errors can hold exception objects and NaN inputs, which are not valid JSON
+            details={
+                "errors": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()],
+                "path": request.url.path,
+            },
         )
         return JSONResponse(
             status_code=422,
             content=error_payload.model_dump(mode="json"),
         )
 
-    @application.exception_handler(IngestionError)
-    async def ingestion_exception_handler(request: Request, exc: IngestionError) -> JSONResponse:
+    async def domain_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, DOMAIN_ERRORS)
+        # Processing errors describe unusable input data and carry no status of their own
+        status_code = getattr(exc, "status_code", status.HTTP_422_UNPROCESSABLE_CONTENT)
         error_payload = ApiErrorResponse(
             message=exc.message,
             code=exc.code,
-            status=exc.status_code,
+            status=status_code,
             timestamp=datetime.now(UTC),
             details=exc.details if exc.details else None,
         )
         return JSONResponse(
-            status_code=exc.status_code,
+            status_code=status_code,
             content=error_payload.model_dump(mode="json"),
         )
 
-    @application.exception_handler(RepresentationError)
-    async def representation_exception_handler(
-        request: Request, exc: RepresentationError
-    ) -> JSONResponse:
-        error_payload = ApiErrorResponse(
-            message=exc.message,
-            code=exc.code,
-            status=exc.status_code,
-            timestamp=datetime.now(UTC),
-            details=exc.details if exc.details else None,
-        )
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=error_payload.model_dump(mode="json"),
-        )
-
-    @application.exception_handler(DetectionError)
-    async def detection_exception_handler(request: Request, exc: DetectionError) -> JSONResponse:
-        error_payload = ApiErrorResponse(
-            message=exc.message,
-            code=exc.code,
-            status=exc.status_code,
-            timestamp=datetime.now(UTC),
-            details=exc.details if exc.details else None,
-        )
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=error_payload.model_dump(mode="json"),
-        )
-
-    @application.exception_handler(AnalysisError)
-    async def analysis_exception_handler(request: Request, exc: AnalysisError) -> JSONResponse:
-        error_payload = ApiErrorResponse(
-            message=exc.message,
-            code=exc.code,
-            status=exc.status_code,
-            timestamp=datetime.now(UTC),
-            details=exc.details if exc.details else None,
-        )
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=error_payload.model_dump(mode="json"),
-        )
+    for domain_error in DOMAIN_ERRORS:
+        application.add_exception_handler(domain_error, domain_exception_handler)
 
     @application.exception_handler(CandidateError)
     async def candidate_exception_handler(request: Request, exc: CandidateError) -> JSONResponse:

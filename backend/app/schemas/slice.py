@@ -89,7 +89,7 @@ class SpectralSliceResponse(BaseModel):
     )
     source_format: str = Field(
         ...,
-        description="Source observation container format ('fil' or 'fits')",
+        description="Source observation container format ('fil', 'h5' or 'fits')",
         examples=["fil"],
     )
     matrix_shape: list[int] = Field(

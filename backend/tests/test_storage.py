@@ -49,6 +49,13 @@ def _make_dummy_record(
     )
 
 
+def _save(repo: ObservationRepository, tmp_path: Path, obs_id: str) -> None:
+    """Store an observation, because runs belong to one."""
+    staged = tmp_path / f"{obs_id}.tmp"
+    staged.write_bytes(b"x")
+    repo.save_observation(_make_dummy_record(obs_id), staged)
+
+
 def test_repository_initialization(tmp_path: Path) -> None:
     """Validate repository initializes SQLite database and storage directory."""
     db_path = tmp_path / "db" / "test.db"
@@ -203,6 +210,7 @@ def test_analysis_run_lifecycle_success(tmp_path: Path) -> None:
     repo = ObservationRepository(db_path=db_path, observations_dir=obs_dir)
 
     obs_id = "obs_archive_001"
+    _save(repo, tmp_path, obs_id)
     # 1. Create run
     run = repo.create_analysis_run(
         observation_id=obs_id,
@@ -255,6 +263,7 @@ def test_analysis_run_lifecycle_failure(tmp_path: Path) -> None:
     obs_dir = tmp_path / "obs"
     repo = ObservationRepository(db_path=db_path, observations_dir=obs_dir)
 
+    _save(repo, tmp_path, "obs_fail_01")
     run = repo.create_analysis_run(observation_id="obs_fail_01")
     failed = repo.fail_analysis_run(
         run_id=run.run_id,
@@ -280,6 +289,8 @@ def test_analysis_run_idempotency_and_listing(tmp_path: Path) -> None:
     obs_dir = tmp_path / "obs"
     repo = ObservationRepository(db_path=db_path, observations_dir=obs_dir)
 
+    _save(repo, tmp_path, "obs_idemp")
+    _save(repo, tmp_path, "obs_other")
     custom_run_id = "run_custom_deterministic_123"
     r1 = repo.create_analysis_run(observation_id="obs_idemp", run_id=custom_run_id)
     r2 = repo.create_analysis_run(observation_id="obs_idemp", run_id=custom_run_id)

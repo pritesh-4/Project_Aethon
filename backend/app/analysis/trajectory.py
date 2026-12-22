@@ -5,6 +5,7 @@ import numpy as np
 from app.analysis.config import TrajectoryExtractionConfig
 from app.analysis.exceptions import InvalidAnalysisConfigError
 from app.analysis.schemas import FrequencyTrajectory, TrajectoryPoint
+from app.processing.dedoppler import DriftTrack
 from app.processing.models import QualityMask
 from app.processing.statistics import compute_mad
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
@@ -20,6 +21,7 @@ def extract_frequency_trajectory(
     config: TrajectoryExtractionConfig | None = None,
     time_offset_index: int = 0,
     frequency_offset_index: int = 0,
+    track: DriftTrack | None = None,
 ) -> FrequencyTrajectory:
     """Extract per-time frequency positions and intensities across an observation region.
 
@@ -34,6 +36,8 @@ def extract_frequency_trajectory(
         config: TrajectoryExtractionConfig governing extraction method and SNR threshold.
         time_offset_index: Absolute starting time index in parent observation.
         frequency_offset_index: Absolute starting channel index in parent observation.
+        track: Optional detected drift track. The ridge is then followed only close to it, so
+            noise peaks and other signals elsewhere in the region cannot pull the trajectory away.
 
     Returns:
         FrequencyTrajectory: Sequence of per-time trajectory points with diagnostic metadata.
@@ -69,6 +73,15 @@ def extract_frequency_trajectory(
     dt = time_axis.sampling_interval_seconds if time_axis is not None else None
     t_ref = time_axis.reference_time_seconds if time_axis is not None else 0.0
 
+    guide: np.ndarray | None = None
+    reach = 0
+    if track is not None:
+        guide = np.full(n_t, -1, dtype=np.int64)
+        first = track.time_start - time_offset_index
+        span = np.arange(max(0, first), min(n_t, track.time_stop - time_offset_index))
+        guide[span] = track.channels()[span - first] - frequency_offset_index
+        reach = track.half_width_channels + 2
+
     for t in range(n_t):
         row = values[t, :]
         row_mask = primary_mask[t, :] | ~np.isfinite(row)
@@ -98,8 +111,23 @@ def extract_frequency_trajectory(
         row_sigma = max(1e-12, row_mad * NORMAL_CONSISTENCY_FACTOR)
 
         # 1. Identify peak channel
-        peak_valid_subidx = int(np.argmax(valid_vals))
-        peak_f_rel = int(valid_indices[peak_valid_subidx])
+        search = valid_indices
+        if guide is not None:
+            search = valid_indices[np.abs(valid_indices - guide[t]) <= reach]
+        if search.size == 0:
+            trajectory_points.append(
+                TrajectoryPoint(
+                    time_index=abs_t,
+                    freq_index=frequency_offset_index,
+                    time_s=phys_t_s,
+                    freq_hz=None,
+                    amplitude=0.0,
+                    snr=0.0,
+                    is_valid=False,
+                )
+            )
+            continue
+        peak_f_rel = int(search[int(np.argmax(row[search]))])
         peak_amp = float(row[peak_f_rel])
         continuous_f_rel = float(peak_f_rel)
 

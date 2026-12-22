@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
-import type { DiscoveryStage, DiscoveryObservationMeta } from '../types.ts';
+import type { RunStage } from '@/lib/runs.ts';
+import type { DiscoveryObservationMeta } from '../types.ts';
 import { api } from '@/lib/api.ts';
+import { regionBox, viewAround, type Region } from '@/lib/candidates.ts';
 import type { SpectralSliceResponse } from '@/types/schemas.ts';
 import {
   Loader2,
@@ -24,8 +26,10 @@ import {
 } from 'recharts';
 
 export interface SignalAnalysisViewportProps {
-  stage: DiscoveryStage;
+  stage: RunStage;
   observation: DiscoveryObservationMeta;
+  /** Region of the selected candidate; the view moves to it and outlines it. */
+  focusRegion?: Region | null;
 }
 
 export type SpectralPlotView = 'waterfall' | 'frequency' | 'time';
@@ -37,7 +41,11 @@ interface SliceBounds {
   freqStop: number;
 }
 
-export function SignalAnalysisViewport({ stage, observation }: SignalAnalysisViewportProps) {
+export function SignalAnalysisViewport({
+  stage,
+  observation,
+  focusRegion = null,
+}: SignalAnalysisViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,6 +61,20 @@ export function SignalAnalysisViewport({ stage, observation }: SignalAnalysisVie
     freqStart: 0,
     freqStop: 128,
   });
+
+  const [shownRegion, setShownRegion] = useState<Region | null>(null);
+  if (focusRegion !== shownRegion) {
+    setShownRegion(focusRegion);
+    if (focusRegion && observation.timeSampleCount && observation.channelCount) {
+      const view = viewAround(focusRegion, observation.timeSampleCount, observation.channelCount);
+      setBounds({
+        timeStart: view.time_start,
+        timeStop: view.time_stop,
+        freqStart: view.frequency_start,
+        freqStop: view.frequency_stop,
+      });
+    }
+  }
 
   const [sliceData, setSliceData] = useState<SpectralSliceResponse | null>(null);
   const [isLoadingSlice, setIsLoadingSlice] = useState(false);
@@ -382,6 +404,18 @@ export function SignalAnalysisViewport({ stage, observation }: SignalAnalysisVie
       }
       ctx.setLineDash([]);
 
+      const box = focusRegion && regionBox(focusRegion, sliceData.actual_range);
+      if (box) {
+        ctx.strokeStyle = '#C19348';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          paddingLeft + box.left * plotW,
+          paddingTop + box.top * plotH - 2,
+          box.width * plotW,
+          box.height * plotH + 4
+        );
+      }
+
       // Outer Plot Border
       ctx.strokeStyle = '#213240';
       ctx.lineWidth = 1;
@@ -437,7 +471,7 @@ export function SignalAnalysisViewport({ stage, observation }: SignalAnalysisVie
       cancelAnimationFrame(animId);
       ro.disconnect();
     };
-  }, [activePlot, sliceData, sliceStats, observation]);
+  }, [activePlot, sliceData, sliceStats, observation, focusRegion]);
 
   const viewportHeight = isExpanded ? 'h-[460px] sm:h-[500px]' : 'h-[250px] sm:h-[280px]';
 

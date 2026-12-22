@@ -251,7 +251,7 @@ def run_overall_verification(
         print("\n[Gate 1/7] Running backend Pytest test suite...")
         res_pytest = execute_gate_command(
             name="backend_pytest",
-            command=[sys.executable, "-m", "pytest", "-q"],
+            command=[sys.executable, "-m", "pytest", "-q", "-n", "auto"],
             cwd=backend_root,
             timeout_seconds=150.0,
         )
@@ -414,7 +414,7 @@ def run_overall_verification(
                 name="offline_demo_acceptance",
                 command=[
                     sys.executable,
-                    str(repo_root / "scripts" / "run_offline_demo.py"),
+                    str(backend_root / "scripts" / "run_offline_demo.py"),
                     "--output-dir",
                     tmp_demo_dir,
                     "--seed",
@@ -471,13 +471,6 @@ def run_overall_verification(
     output_report.parent.mkdir(parents=True, exist_ok=True)
     with open(output_report, "w", encoding="utf-8") as f:
         json.dump(master_report, f, indent=2)
-
-    # Also mirror into top-level canonical reports/ if output_report is elsewhere
-    canonical_report = repo_root / "reports" / "overall_verification_report.json"
-    if output_report.resolve() != canonical_report.resolve():
-        canonical_report.parent.mkdir(parents=True, exist_ok=True)
-        with open(canonical_report, "w", encoding="utf-8") as f:
-            json.dump(master_report, f, indent=2)
 
     print("\n---------------------------------------------------------------------")
     print(f"Overall Verification Result: {overall_status}")

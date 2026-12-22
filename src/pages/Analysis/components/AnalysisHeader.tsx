@@ -1,14 +1,20 @@
 import { Link } from 'react-router';
 import { ChevronLeft, ChevronRight, ArrowLeft } from 'lucide-react';
-import type { SignalAnalysisRecord } from '../types.ts';
+import { PriorityTag } from '@/components/PriorityTag.tsx';
+import { candidateFacts, formatMHz } from '@/lib/candidates.ts';
+import type { AnalysisSubject } from '../types.ts';
 
 export interface AnalysisHeaderProps {
-  record: SignalAnalysisRecord;
+  subject: AnalysisSubject;
   prevCandidateId: string | null;
   nextCandidateId: string | null;
 }
 
-export function AnalysisHeader({ record, prevCandidateId, nextCandidateId }: AnalysisHeaderProps) {
+export function AnalysisHeader({ subject, prevCandidateId, nextCandidateId }: AnalysisHeaderProps) {
+  const { observation, candidate } = subject;
+  const facts = candidate && candidateFacts(candidate);
+  const meta = observation.metadata;
+
   return (
     <header className="border-b border-[#D6D2C9] bg-[#FAF8F5] px-4 sm:px-6 py-6 sm:py-8 select-none font-sans">
       <div className="max-w-7xl mx-auto space-y-3">
@@ -28,7 +34,9 @@ export function AnalysisHeader({ record, prevCandidateId, nextCandidateId }: Ana
 
           {/* Adjacent Candidate Switcher */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-[#76828D] uppercase hidden sm:inline">SPECIMEN:</span>
+            <span className="text-[11px] text-[#76828D] uppercase hidden sm:inline">
+              CANDIDATE:
+            </span>
             {prevCandidateId ? (
               <Link
                 to={`/analysis/${prevCandidateId}`}
@@ -64,39 +72,21 @@ export function AnalysisHeader({ record, prevCandidateId, nextCandidateId }: Ana
         {/* Candidate Identity */}
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-[#17202A] font-mono font-bold">
-              {record.candidateId}
+            <h1 className="text-xl sm:text-2xl tracking-tight text-[#17202A] font-mono font-bold break-all">
+              {candidate?.candidate_id ?? observation.original_filename}
             </h1>
 
-            {record.priority === 'HIGH' && (
-              <span className="font-mono text-xs uppercase tracking-wider text-[#9E6E20] bg-[#FDF6E9] px-2 py-0.5 rounded-[2px] border border-[#E8CFA0] font-semibold">
-                HIGH PRIORITY CANDIDATE
-              </span>
-            )}
-            {record.priority === 'MEDIUM' && (
-              <span className="font-mono text-xs uppercase tracking-wider text-[#56616A] bg-[#EAE7E0] px-2 py-0.5 rounded-[2px] border border-[#D6D2C9]">
-                MEDIUM PRIORITY
-              </span>
-            )}
-            {record.priority === 'LOW' && (
-              <span className="font-mono text-xs uppercase tracking-wider text-[#76828D] bg-[#F4F1EA] px-2 py-0.5 rounded-[2px] border border-[#D6D2C9]">
-                LOW PRIORITY
-              </span>
-            )}
+            {facts && <PriorityTag priority={facts.priority} />}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-[#56616A]">
             <span className="text-[#17202A] font-medium font-sans text-sm">
-              {record.targetName}
+              {meta.source_name || observation.original_filename}
             </span>
             <span className="text-[#D6D2C9]">·</span>
-            <span>
-              {record.frequencyMHz != null
-                ? `${record.frequencyMHz.toFixed(3)} MHz`
-                : 'Unavailable'}
-            </span>
+            <span>{formatMHz(facts?.frequencyMHz ?? null, 'No candidate')}</span>
             <span className="text-[#D6D2C9]">·</span>
-            <span>{record.telescope || 'Unspecified instrument'}</span>
+            <span>{meta.telescope_name || 'Telescope not recorded'}</span>
           </div>
         </div>
       </div>

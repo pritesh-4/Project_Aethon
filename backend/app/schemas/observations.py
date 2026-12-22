@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class ScientificMetadata(BaseModel):
@@ -157,6 +157,12 @@ class Provenance(BaseModel):
     )
 
 
+def is_synthetic_source(metadata: ScientificMetadata, provenance: Provenance) -> bool:
+    """True if the observation declares itself generated; there is no other way to tell."""
+    text = f"{metadata.source_name or ''} {provenance.notes or ''}".lower()
+    return "synth" in text
+
+
 class ObservationRecordResponse(BaseModel):
     """Canonical persistent observation record returned by API."""
 
@@ -172,7 +178,7 @@ class ObservationRecordResponse(BaseModel):
     )
     format: str = Field(
         ...,
-        description="Standardized format classification ('fil' or 'fits')",
+        description="Standardized format classification ('fil', 'h5' or 'fits')",
         examples=["fil"],
     )
     file_size_bytes: int = Field(
@@ -207,6 +213,19 @@ class ObservationRecordResponse(BaseModel):
         description="Non-fatal warnings or missing optional metadata notifications",
         examples=[["Sky coordinates (RA/Dec) were not present in header"]],
     )
+    last_analyzed_at: datetime | None = Field(
+        default=None,
+        description="When the latest successful analysis run finished; null if there is none",
+    )
+    is_duplicate: bool = Field(
+        default=False,
+        description="True in the reply to an upload whose file had been ingested before",
+    )
+
+    @computed_field(description="Whether the data was generated instead of observed")  # type: ignore[prop-decorator]
+    @property
+    def is_synthetic(self) -> bool:
+        return is_synthetic_source(self.metadata, self.provenance)
 
 
 class ObservationListResponse(BaseModel):
@@ -274,19 +293,6 @@ class AnalysisRunRecord(BaseModel):
         description="IDs of candidates discovered or generated during this run",
     )
     warnings: list[str] = Field(default_factory=list, description="Non-fatal execution warnings")
-
-
-class CreateAnalysisRunRequest(BaseModel):
-    """Request payload to initiate or register a durable analysis execution run."""
-
-    run_id: str | None = Field(
-        default=None,
-        description="Optional client-provided idempotency key or run ID",
-    )
-    config: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Optional analysis pipeline parameters",
-    )
 
 
 class AnalysisRunListResponse(BaseModel):

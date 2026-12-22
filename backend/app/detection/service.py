@@ -13,7 +13,13 @@ from app.detection.exceptions import (
     EmptyAnalysisRegionError,
     InvalidDetectionConfigError,
 )
-from app.detection.features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_window_features
+from app.detection.features import (
+    FEATURE_NAMES,
+    FEATURE_SCHEMA_VERSION,
+    extract_features_batch,
+    extract_window_features,
+    feature_dict_to_array,
+)
 from app.detection.isolation_forest import IsolationForestDetector
 from app.detection.regions import merge_anomalous_windows
 from app.detection.schemas import (
@@ -23,13 +29,71 @@ from app.detection.schemas import (
     DetectionResult,
 )
 from app.detection.windows import generate_analysis_windows
+from app.processing.dedoppler import DriftTrack, find_drift_tracks
 from app.processing.models import QualityMask
+from app.processing.statistics import dither_quantised
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 from app.representation.models import CanonicalSlice
 
+FEATURE_BATCH_SIZE = 1024
+
+
+def _extract_features(
+    window_tuples: list[tuple[AnalysisWindow, np.ndarray, np.ndarray]],
+) -> tuple[list[AnalysisWindow], np.ndarray]:
+    """Features for every usable window, batching the fully valid ones by shape."""
+    rows: dict[int, np.ndarray] = {}
+    batches: dict[tuple[int, ...], list[int]] = {}
+    for idx, (meta, w_vals, w_mask) in enumerate(window_tuples):
+        if meta.valid_sample_count == w_vals.size:
+            batches.setdefault(w_vals.shape, []).append(idx)
+        elif meta.valid_sample_count > 0:
+            try:
+                rows[idx] = feature_dict_to_array(extract_window_features(w_vals, w_mask))
+            except EmptyAnalysisRegionError:
+                continue
+
+    for indices in batches.values():
+        for start in range(0, len(indices), FEATURE_BATCH_SIZE):
+            chunk = indices[start : start + FEATURE_BATCH_SIZE]
+            matrix = extract_features_batch(np.stack([window_tuples[i][1] for i in chunk]))
+            rows.update(zip(chunk, matrix, strict=True))
+
+    order = sorted(rows)
+    matrix = np.array([rows[i] for i in order]).reshape(len(order), len(FEATURE_NAMES))
+    return [window_tuples[i][0] for i in order], matrix
+
+
+def _windows_on_track(windows: list[AnalysisWindow], track: DriftTrack) -> list[int]:
+    """Indices of the windows whose cells the track passes through."""
+    channels = track.channels()
+    hits = []
+    for idx, w in enumerate(windows):
+        part = channels[w.time_start - track.time_start : w.time_stop - track.time_start]
+        if part.size and part.min() < w.freq_stop and part.max() >= w.freq_start:
+            hits.append(idx)
+    return hits
+
+
+def _track_evidence(track: DriftTrack) -> DetectionEvidence:
+    """Explain one significant drift track."""
+    return DetectionEvidence(
+        detector_name="drift_integration",
+        anomaly_score=track.integrated_snr,
+        threshold_used=track.snr_threshold,
+        is_anomalous=True,
+        score_semantics="integrated_snr_in_noise_sigmas",
+        decision_rationale=(
+            f"Power summed along a path drifting {track.drift_channels:+d} channels over "
+            f"{track.time_stop - track.time_start} time steps reaches {track.integrated_snr:.1f} "
+            f"sigma (threshold {track.snr_threshold:.1f})"
+        ),
+        parameters=track.model_dump(),
+    )
+
 
 class DetectionService:
-    """Scientific anomaly detection service executing baseline and Isolation Forest pipelines.
+    """Scientific anomaly detection service running the window detectors and the drift search.
 
     Callable directly from Python without requiring FastAPI or HTTP middleware.
     Operates strictly on bounded numpy arrays and canonical slice models.
@@ -45,6 +109,8 @@ class DetectionService:
         config: DetectionPipelineConfig | None = None,
         trained_iforest: IsolationForestDetector | None = None,
         reference_features: list[dict[str, float]] | None = None,
+        time_offset: int = 0,
+        frequency_offset: int = 0,
     ) -> DetectionResult:
         """Run complete anomaly detection pipeline on a 2D time-frequency matrix.
 
@@ -57,6 +123,8 @@ class DetectionService:
             config: DetectionPipelineConfig specifying window geometry, detectors, and limits.
             trained_iforest: Optional pre-fitted IsolationForestDetector.
             reference_features: Optional external reference features for baseline/IF fitting.
+            time_offset: Index of values[0] within the full observation.
+            frequency_offset: Index of values[:, 0] within the full observation.
 
         Returns:
             DetectionResult: Structured detection output with traceable evidence.
@@ -77,12 +145,14 @@ class DetectionService:
 
         # 1. Partition into bounded windows
         window_tuples = generate_analysis_windows(
-            values=values,
+            values=dither_quantised(values),
             quality_mask=quality_mask,
             time_axis=time_axis,
             frequency_axis=frequency_axis,
             config=cfg.window,
             max_windows_limit=cfg.max_windows,
+            time_offset=time_offset,
+            frequency_offset=frequency_offset,
         )
 
         total_windows = len(window_tuples)
@@ -105,19 +175,7 @@ class DetectionService:
             )
 
         # 2. Extract features across windows
-        evaluated_windows: list[AnalysisWindow] = []
-        feature_dicts: list[dict[str, float]] = []
-
-        for win_meta, w_vals, w_mask in window_tuples:
-            if win_meta.valid_sample_count == 0:
-                continue
-
-            try:
-                f_dict = extract_window_features(window_data=w_vals, window_mask=w_mask)
-                evaluated_windows.append(win_meta)
-                feature_dicts.append(f_dict)
-            except EmptyAnalysisRegionError:
-                continue
+        evaluated_windows, features = _extract_features(window_tuples)
 
         evaluated_count = len(evaluated_windows)
         if evaluated_count == 0:
@@ -139,35 +197,50 @@ class DetectionService:
             )
 
         # 3. Statistical Baseline Scoring
-        baseline_evidences: list[DetectionEvidence | None] = [None] * evaluated_count
+        flagged = np.zeros(evaluated_count, dtype=bool)
+        baseline_detector: StatisticalBaselineDetector | None = None
         if cfg.baseline.enabled:
             baseline_detector = StatisticalBaselineDetector(config=cfg.baseline)
             if cfg.baseline.reference_mode == "external" and reference_features:
                 baseline_detector.fit(reference_features)
-                ev_list = baseline_detector.score_features(feature_dicts)
             else:
-                ev_list = baseline_detector.fit_and_score(feature_dicts)
-            baseline_evidences = [ev for ev in ev_list]
+                baseline_detector.fit(features)
+            baseline_scores, baseline_z = baseline_detector.score_matrix(features)
+            flagged |= baseline_scores >= cfg.baseline.mad_threshold
 
         # 4. Isolation Forest Scoring
-        iforest_evidences: list[DetectionEvidence | None] = [None] * evaluated_count
+        iforest_detector: IsolationForestDetector | None = None
+        iforest_scores: np.ndarray | None = None
         if cfg.isolation_forest.enabled:
             if trained_iforest is not None and trained_iforest.is_fitted:
-                if_list = trained_iforest.score_features(feature_dicts)
-                iforest_evidences = [ev for ev in if_list]
+                iforest_detector = trained_iforest
             elif reference_features and len(reference_features) >= 10:
-                if_det = IsolationForestDetector(config=cfg.isolation_forest)
-                if_det.fit(reference_features)
-                if_list = if_det.score_features(feature_dicts)
-                iforest_evidences = [ev for ev in if_list]
+                iforest_detector = IsolationForestDetector(config=cfg.isolation_forest)
+                iforest_detector.fit(reference_features)
             elif evaluated_count >= 10:
-                # In-situ fitting on current window ensemble
-                if_det = IsolationForestDetector(config=cfg.isolation_forest)
-                if_list = if_det.fit_and_score(feature_dicts)
-                iforest_evidences = [ev for ev in if_list]
-            else:
-                # Insufficient windows (<10) to train Isolation Forest; skip scoring
-                iforest_evidences = [None] * evaluated_count
+                # In-situ fitting on current window ensemble; fewer windows cannot train a forest
+                iforest_detector = IsolationForestDetector(config=cfg.isolation_forest)
+                iforest_scores = iforest_detector.fit(features).reference_scores
+            if iforest_detector is not None:
+                if iforest_scores is None:
+                    iforest_scores = iforest_detector.score_matrix(features)
+                flagged |= iforest_scores >= iforest_detector.calibrated_threshold
+
+        # 4a. Drift integration: flag every window that a significant track passes through
+        tracks: list[DriftTrack] = []
+        track_of_window: dict[int, DriftTrack] = {}
+        if cfg.drift_integration.enabled:
+            tracks = find_drift_tracks(
+                values,
+                mask=quality_mask.primary_mask,
+                config=cfg.drift_integration,
+                time_offset=time_offset,
+                frequency_offset=frequency_offset,
+            )
+            for track in tracks:
+                for idx in _windows_on_track(evaluated_windows, track):
+                    track_of_window.setdefault(idx, track)
+            flagged[list(track_of_window)] = True
 
         # 4b. Optional Real-Radio Autoencoder Scoring (Phase H)
         autoencoder_evidences: list[DetectionEvidence | None] = [None] * evaluated_count
@@ -180,19 +253,10 @@ class DetectionService:
             if cfg.real_radio_autoencoder.checkpoint_path:
                 ckpt_p = Path(cfg.real_radio_autoencoder.checkpoint_path)
             else:
-                ckpt_p = Path(
-                    "backend/data/real_radio_training/model/real_radio_anomaly_checkpoint.pt"
+                ckpt_p = (
+                    Path(__file__).resolve().parents[2]
+                    / "data/real_radio_training/model/real_radio_anomaly_checkpoint.pt"
                 )
-                if not ckpt_p.exists():
-                    alt_p = (
-                        Path(__file__).resolve().parent.parent.parent
-                        / "data"
-                        / "real_radio_training"
-                        / "model"
-                        / "real_radio_anomaly_checkpoint.pt"
-                    )
-                    if alt_p.exists():
-                        ckpt_p = alt_p
 
             if ckpt_p.exists():
                 try:
@@ -235,31 +299,32 @@ class DetectionService:
             else:
                 ae_model_info = {"checkpoint": str(ckpt_p), "error": "checkpoint_not_found"}
 
-        # 5. Assemble Anomalous Regions
-        anomalous_regions: list[AnomalousRegion] = []
-        for idx in range(evaluated_count):
-            win = evaluated_windows[idx]
-            feats = feature_dicts[idx]
-            b_ev = baseline_evidences[idx]
-            if_ev = iforest_evidences[idx]
-            ae_ev = autoencoder_evidences[idx]
+        # 5. Assemble Anomalous Regions (evidence is built only for flagged windows)
+        for idx, ae_ev in enumerate(autoencoder_evidences):
+            if ae_ev is not None and ae_ev.is_anomalous:
+                flagged[idx] = True
 
-            is_b_anom = b_ev.is_anomalous if b_ev is not None else False
-            is_if_anom = if_ev.is_anomalous if if_ev is not None else False
-            is_ae_anom = ae_ev.is_anomalous if ae_ev is not None else False
-
-            if is_b_anom or is_if_anom or is_ae_anom:
-                det_id = f"det_{analysis_run_id[:8]}_{win.window_id}"
-                region = AnomalousRegion(
-                    detection_id=det_id,
-                    window=win,
-                    features=feats,
-                    baseline_evidence=b_ev,
-                    isolation_forest_evidence=if_ev,
-                    autoencoder_evidence=ae_ev,
-                    is_anomalous=True,
+        anomalous_regions = [
+            AnomalousRegion(
+                detection_id=f"det_{analysis_run_id[:8]}_{evaluated_windows[idx].window_id}",
+                window=evaluated_windows[idx],
+                features=dict(zip(FEATURE_NAMES, features[idx].tolist(), strict=True)),
+                baseline_evidence=baseline_detector.build_evidence(
+                    baseline_scores[idx], baseline_z[idx]
                 )
-                anomalous_regions.append(region)
+                if baseline_detector is not None
+                else None,
+                isolation_forest_evidence=iforest_detector.build_evidence(iforest_scores[idx])
+                if iforest_detector is not None and iforest_scores is not None
+                else None,
+                autoencoder_evidence=autoencoder_evidences[idx],
+                drift_integration_evidence=_track_evidence(track_of_window[idx])
+                if idx in track_of_window
+                else None,
+                is_anomalous=True,
+            )
+            for idx in np.flatnonzero(flagged).tolist()
+        ]
 
         # 6. Optional Region Merging
         merged_regions = None
@@ -279,6 +344,7 @@ class DetectionService:
             "numpy_version": np.__version__,
             "sklearn_version": sklearn.__version__,
             "baseline_enabled": cfg.baseline.enabled,
+            "drift_integration_enabled": cfg.drift_integration.enabled,
             "isolation_forest_enabled": cfg.isolation_forest.enabled,
             "real_radio_autoencoder_enabled": cfg.real_radio_autoencoder.enabled,
             "real_radio_autoencoder_info": ae_model_info,
@@ -291,6 +357,7 @@ class DetectionService:
             matrix_shape=[n_t, n_f],
             total_windows_evaluated=evaluated_count,
             anomalous_regions=anomalous_regions,
+            tracks=tracks,
             merged_regions=merged_regions,
             anomalous_fraction=round(anom_frac, 6),
             pipeline_config=cfg,
@@ -315,4 +382,6 @@ class DetectionService:
             config=config,
             trained_iforest=trained_iforest,
             reference_features=reference_features,
+            time_offset=slice_obj.time_start,
+            frequency_offset=slice_obj.frequency_start,
         )

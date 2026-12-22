@@ -26,7 +26,8 @@ class UnsupportedFormatError(IngestionError):
     def __init__(
         self,
         message: str = (
-            "Unsupported observation file format. Supported formats are .fil, .fits, .fit."
+            "Unsupported observation file format. "
+            "Supported formats are .fil, .h5, .hdf5, .fits, .fit."
         ),
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -125,4 +126,23 @@ class ObservationNotFoundError(IngestionError):
             code="NOT_FOUND",
             status_code=404,
             details=merged_details,
+        )
+
+
+class RunConflictError(IngestionError):
+    """Raised when a run cannot be created because its identifier is already taken."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message=message, code="RUN_CONFLICT", status_code=409, details=details)
+
+
+class AnalysisRunNotFoundError(IngestionError):
+    """Raised when an observation has no run with the given identifier."""
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(
+            message=f"Analysis run '{run_id}' was not found for this observation.",
+            code="NOT_FOUND",
+            status_code=404,
+            details={"run_id": run_id},
         )

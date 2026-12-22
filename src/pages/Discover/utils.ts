@@ -1,5 +1,16 @@
-import type { ObservationRecordResponse } from '@/types/schemas.ts';
-import type { DiscoveryObservationMeta } from './types.ts';
+import type { ObservationRecordResponse, RunConfigRequest } from '@/types/schemas.ts';
+import type { DiscoveryObservationMeta, SearchConfig } from './types.ts';
+
+/** Translates the screening settings into the server's run configuration. */
+export function toRunConfig(search: SearchConfig): RunConfigRequest {
+  return {
+    apply_rfi_rules: search.rejectTerrestrialRfi,
+    // About one noise track in ten searched blocks, instead of one in a thousand
+    ...(search.sensitivity === 'high' && {
+      detection: { drift_integration: { min_snr: 5, false_alarms_per_search: 0.1 } },
+    }),
+  };
+}
 
 /**
  * Normalizes an API ObservationRecordResponse into the frontend DiscoveryObservationMeta format.
@@ -23,10 +34,8 @@ export function mapObservationToDiscoveryMeta(
       : null;
 
   const isSynth =
-    meta?.source_name?.includes('SYNTH') ||
-    record.original_filename?.includes('synthetic') ||
-    (record.provenance?.notes?.toLowerCase().includes('synthetic') ?? false) ||
-    false;
+    record.is_synthetic ??
+    /synth/i.test(`${meta?.source_name ?? ''} ${record.provenance?.notes ?? ''}`);
 
   return {
     id: record.id,

@@ -2,7 +2,6 @@ import type { CandidateFilterState } from '../types.ts';
 import { Search, Filter } from 'lucide-react';
 
 export interface CandidateHeaderProps {
-  observationId: string;
   totalIdentified: number;
   highPriorityCount: number;
   filters: CandidateFilterState;
@@ -12,7 +11,6 @@ export interface CandidateHeaderProps {
 }
 
 export function CandidateHeader({
-  observationId,
   totalIdentified,
   highPriorityCount,
   filters,
@@ -35,9 +33,8 @@ export function CandidateHeader({
               Candidates
             </h1>
             <p className="text-sm text-[#56616A] leading-relaxed max-w-xl">
-              Prioritized candidate events surfaced from observation{' '}
-              <span className="font-mono text-[#376A9B] font-semibold">{observationId}</span> for
-              researcher review and multi-telescope verification.
+              Signals saved by analysis runs, waiting for your review. The score ranks what to look
+              at first; it is not a probability.
             </p>
           </div>
 
@@ -65,7 +62,7 @@ export function CandidateHeader({
                 type="text"
                 value={filters.searchQuery}
                 onChange={(e) => onFilterChange({ ...filters, searchQuery: e.target.value })}
-                placeholder="Search candidate ID..."
+                placeholder="Search ID or MHz"
                 className="h-8 w-48 sm:w-56 rounded-[2px] border border-[#D6D2C9] bg-[#FFFFFF] pl-8 pr-2.5 text-xs text-[#17202A] placeholder-[#76828D] focus:border-[#376A9B] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#376A9B] transition-colors font-mono"
               />
             </div>

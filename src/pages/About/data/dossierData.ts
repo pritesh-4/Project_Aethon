@@ -13,14 +13,14 @@ export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
     id: 'executive-summary',
     number: '01',
     title: 'Executive Summary',
-    purpose: 'Core thesis, scientific mission, and end-to-end conceptual pipeline.',
+    purpose: 'What AETHON does and why.',
   },
   {
     id: 'implementation-status',
     number: '02',
     title: 'Implementation Status Matrix',
     purpose:
-      'Explicit separation of implemented code, prototype features, and target architectures.',
+      'What works, what is experimental and what does not exist yet.',
   },
   {
     id: 'the-problem',
@@ -46,7 +46,7 @@ export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
     id: 'system-architecture',
     number: '06',
     title: 'System Architecture',
-    purpose: 'Interactive 10-stage end-to-end dataflow and Physical-to-Computational mapping.',
+    purpose: 'The ten steps from a file to a reviewed candidate.',
   },
   {
     id: 'signal-processing',
@@ -55,25 +55,25 @@ export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
     purpose: 'Spectrogram construction, FITS, HDF5, SIGPROC, and scientific data provenance.',
   },
   {
-    id: 'representation-learning',
+    id: 'detectors',
     number: '08',
-    title: 'Representation Learning & Anomaly Estimation',
+    title: 'Detectors',
     purpose:
-      'Normality modelling, reconstruction deviation, density metrics, and latent manifold mapping.',
+      'How the three detectors work and what each one is good at.',
   },
   {
     id: 'candidate-scoring',
     number: '09',
     title: 'Candidate Scoring & Human Verification',
     purpose:
-      'Multi-factor ranking formulation, the BLC1 verification case study, and the 7-stage candidate lifecycle.',
+      'How the score is built, the blc1 case and the review states.',
   },
   {
     id: 'evaluation-strategy',
     number: '10',
     title: 'Evaluation Strategy & Baselines',
     purpose:
-      'Synthetic injection protocol, comparison against statistical baselines, and planned ablation studies.',
+      'Benchmark on synthetic signals, with the results of each detector.',
   },
   {
     id: 'limitations',
@@ -87,21 +87,21 @@ export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
     number: '12',
     title: 'Reproducibility & Repository Architecture',
     purpose:
-      'Source tree mapping, deterministic PRNG seeds, build steps, and experimental protocols.',
+      'Source tree, commands and fixed random seeds.',
   },
   {
     id: 'workflow',
     number: '13',
     title: 'Investigator Workflow & Interface Design',
     purpose:
-      '10-step investigative lifecycle from telemetry ingestion to consortium alert dispatch.',
+      'The steps from importing a file to exporting a dossier.',
   },
   {
     id: 'roadmap',
     number: '14',
     title: 'Research Roadmap',
     purpose:
-      'Phased development trajectory from client-side prototype to multi-observatory coordination.',
+      'What is done and what is still open.',
   },
   {
     id: 'ethics-and-restraint',
@@ -121,111 +121,116 @@ export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
 
 export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
   {
-    component: 'Cinematic 3D Prologue & Scrollytelling',
+    component: 'Observation import',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Client-side WebGL (Three.js) & Lenis',
-    evidence: 'src/pages/Landing/*',
-    notes:
-      'Interactive 3D telescope, procedural seeded signal ribbons, dynamic waterfall dive, and audio synthesis.',
+    scope: 'Backend',
+    evidence: 'backend/app/ingestion/',
+    notes: 'Reads .fil, .h5 and radio .fits files, checks their headers and keeps the original file unchanged. 1-, 2- and 4-bit .fil files are not supported.',
   },
   {
-    component: 'Observatory Real-Time Inspection Console',
+    component: 'Whole-file scan',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'React 19, SVG, Web Audio API',
-    evidence: 'src/pages/Observatory/*',
-    notes:
-      'Dual-band frequency viewport, real-time audio demodulation, drift tracking, and spatial beam null checks.',
+    scope: 'Backend',
+    evidence: 'backend/app/pipeline/scan.py',
+    notes: 'Covers the whole observation in overlapping tiles and joins hits that cross a tile edge. The run continues on the server if the browser closes.',
   },
   {
-    component: 'Interactive Signal Analysis Dossier',
+    component: 'Three detectors',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Client-side Multi-stage Decomposition',
-    evidence: 'src/pages/Analysis/*',
-    notes:
-      'Stage-by-stage spectrogram inspection, noise floor subtraction, drift verification, and verdict logging.',
+    scope: 'Backend',
+    evidence: 'backend/app/detection/, backend/app/processing/dedoppler.py',
+    notes: 'A robust z-score baseline, an Isolation Forest and drift integration, which sums power along straight drift paths.',
   },
   {
-    component: 'Candidate Verification Ledger & Filtering',
+    component: 'Drift measurement',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Client-side Table & Detail Viewports',
-    evidence: 'src/pages/Candidates/*',
-    notes:
-      'Multi-parameter sorting by SNR, drift, catalog similarity, and scientific review status.',
+    scope: 'Backend',
+    evidence: 'backend/app/analysis/',
+    notes: 'Fits the frequency track of each hit and reports the drift rate in Hz/s with its uncertainty.',
   },
   {
-    component: 'Observation Ingestion & Screening Setup',
+    component: 'Interference rules',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Backend Ingestion & Screening Service',
-    evidence: 'src/pages/Discover/*',
-    notes:
-      'Accepts .fil and .fits; parses spectral payloads and coordinates backend screening and anomaly detection runs.',
+    scope: 'Backend',
+    evidence: 'backend/app/analysis/rfi_rules.py',
+    notes: 'Lower the score of clock harmonics, zero-drift carriers, known transmitter bands and regular frequency combs.',
   },
   {
-    component: 'Observational Archive & Branch Ledger',
+    component: 'ON/OFF comparison',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Client-side State & Timeline',
-    evidence: 'src/pages/Archive/*',
-    notes:
-      'Filterable observation log, candidate branch drawer, and exportable provenance records.',
+    scope: 'Backend and /cadence',
+    evidence: 'backend/app/pipeline/cadence.py',
+    notes: 'Searches the pointings away from the target for each signal found on target. Reads at most the first 512 time samples of a pointing.',
   },
   {
-    component: 'Typed API Contracts & Schema Validation',
+    component: 'Candidate scoring and review',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'TypeScript & Zod Schemas',
+    scope: 'Backend and /candidates',
+    evidence: 'backend/app/candidates/',
+    notes: 'Versioned scores with every contribution shown, a review history, and JSON and PDF dossiers with a spectrogram.',
+  },
+  {
+    component: 'Case study of blc1',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Backend and /blc1',
+    evidence: 'backend/app/pipeline/blc1.py',
+    notes: 'Runs the ON/OFF test on simulated data modelled on the published case. It does not contain the Parkes recording.',
+  },
+  {
+    component: 'Checked API replies',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Frontend',
     evidence: 'src/types/schemas.ts, src/lib/api.ts',
-    notes:
-      'Strict runtime validation for signals, stages, candidate states, and screening parameters.',
+    notes: 'Every reply is compared with a schema before the page uses it.',
   },
   {
-    component: 'Self-Supervised Spectrogram Encoder (Neural Model)',
+    component: 'Reconstruction autoencoder',
+    category: 'prototype',
+    categoryLabel: 'Experimental',
+    scope: 'Backend, off by default',
+    evidence: 'backend/app/detection/',
+    notes: 'Needs a local model file. It found none of the injected signals in the synthetic benchmark, so it stays off.',
+  },
+  {
+    component: 'Spectrogram CNN',
+    category: 'prototype',
+    categoryLabel: 'Experimental',
+    scope: 'Training script only',
+    evidence: 'backend/app/detection/cnn_classifier.py',
+    notes: 'Sorts small synthetic tiles into five shapes. No observation is ever passed to it.',
+  },
+  {
+    component: 'Automatic look-alike search',
     category: 'target',
-    categoryLabel: 'Target Architecture',
-    scope: 'Backend Python / PyTorch Service',
-    evidence: 'Described in docs/ & README.md',
-    notes:
-      'Proposed 512-dimensional latent embedding via masked autoencoding on raw dynamic spectra. Model not yet trained in repo.',
+    categoryLabel: 'Planned',
+    scope: 'Not built',
+    evidence: '/blc1 explains the idea',
+    notes: 'The blc1 study found related signals at other frequencies by hand. AETHON does not search for them yet.',
   },
   {
-    component: 'Polyphase Filterbank (PFB) High-Cadence Channelizer',
-    category: 'target',
-    categoryLabel: 'Target Architecture',
-    scope: 'Backend DSP / C++ / CuPy',
-    evidence: 'Described in docs/ & README.md',
-    notes:
-      'Proposed 3.8 Hz spectral binning from raw telescope baseband voltages. Simulated in frontend prototype.',
-  },
-  {
-    component: 'Taylor-Tree Doppler Drift Rate Search Algorithm',
-    category: 'target',
-    categoryLabel: 'Target Architecture',
-    scope: 'Backend Doppler Integration Engine',
-    evidence: 'Described in docs/runbook.md',
-    notes:
-      'Proposed incoherent de-doppler integration tree across frequency drifts up to ±10 Hz/s. Not executed in client.',
-  },
-  {
-    component: 'Live Telescope Direct Ingestion (GBT / MeerKAT / Parkes)',
+    component: 'Multi-beam comparison',
     category: 'future',
-    categoryLabel: 'Future Research',
-    scope: 'Observatory Facility Integration',
-    evidence: 'Planned in Research Roadmap Phase 8',
-    notes: 'Requires streaming network sockets and dedicated facility access approvals.',
+    categoryLabel: 'Future research',
+    scope: 'Not built',
+    evidence: 'None',
+    notes: 'Comparing several beams at the same moment needs data that AETHON does not read yet.',
   },
   {
-    component: 'Autonomous Multi-Observatory Follow-up Coordination',
+    component: 'Live telescope streams',
     category: 'future',
-    categoryLabel: 'Future Research',
-    scope: 'VOEvent / Inter-Observatory Protocols',
-    evidence: 'Planned in Research Roadmap Phase 9',
-    notes:
-      'Proposed distributed trigger dispatch for independent optical and radio cross-pointing verification.',
+    categoryLabel: 'Future research',
+    scope: 'Not built',
+    evidence: 'None',
+    notes: 'AETHON reads finished files. It has no connection to a telescope.',
   },
 ];
 
@@ -233,289 +238,239 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   {
     id: 'stage-1',
     number: '01',
-    name: 'Observational Ingestion',
+    name: 'Import',
     layer: 'Observational',
-    input: 'Dual-polarization baseband voltage stream or scientific file (.fil, .fits)',
-    operation: 'Packet reassembly, bit unpack, header parsing, and metadata validation',
-    output: 'Calibrated time-series voltage / power frames with telescope pointings',
-    purpose: 'Standardizes disparate radio telescope backends into an analysis-ready stream.',
-    status: 'Implemented (Frontend Prototype)',
+    input: 'A .fil, .h5 or .fits file',
+    operation: 'Checks the header, computes a SHA-256 checksum and stores the file unchanged',
+    output: 'An observation record with its frequencies, times and pointing',
+    purpose: 'Keeps every later result traceable to one unchanged file. Missing header values stay empty.',
+    status: 'Implemented',
   },
   {
     id: 'stage-2',
     number: '02',
-    name: 'Digital Signal Processing (PFB)',
-    layer: 'Signal Processing',
-    input: 'Raw digitized time-domain samples',
-    operation:
-      'Polyphase filterbank channelization into discrete frequency channels with high out-of-band rejection',
-    output: 'Fine-channelized complex spectra with uniform time cadence',
-    purpose:
-      'Resolves narrowband coherent features while minimizing spectral leakage across adjacent bins.',
-    status: 'Target Backend Architecture',
+    name: 'Read in tiles',
+    layer: 'Observational',
+    input: 'The stored file',
+    operation: 'Reads overlapping blocks of at most 250,000 samples and puts frequency in ascending order',
+    output: 'Matrices of power by time and frequency',
+    purpose: 'Covers files that are too large to load at once.',
+    status: 'Implemented',
   },
   {
     id: 'stage-3',
     number: '03',
-    name: 'Bandpass Normalization & Whitening',
+    name: 'Normalise',
     layer: 'Signal Processing',
-    input: 'Fine-channelized dynamic power array',
-    operation:
-      'Running median estimation, baseline polynomial removal, and variance normalization per channel',
-    output: 'Zero-mean, unit-variance dynamic spectrum matrix (Waterfall)',
-    purpose:
-      'Removes receiver gain ripple, atmospheric absorption slopes, and slow instrumental baseline wander.',
-    status: 'Implemented (Frontend Prototype)',
+    input: 'One tile',
+    operation: 'Removes the median level of each channel and measures the noise with the median absolute deviation',
+    output: 'Power in units of the local noise',
+    purpose: 'Makes a weak signal comparable across receivers with an uneven response.',
+    status: 'Implemented',
   },
   {
     id: 'stage-4',
     number: '04',
-    name: 'Spatial & RFI Screening',
+    name: 'Quality flags',
     layer: 'Signal Processing',
-    input: 'Normalized dynamic spectrum + multi-beam pointing telemetry',
-    operation:
-      'Spatial coincidence testing (on-target vs off-target beams) and known RFI band masking',
-    output: 'Screened dynamic spectrum with contaminated bins flagged or masked',
-    purpose:
-      'Excludes local terrestrial transmitters that appear simultaneously in multiple antenna sidelobes.',
-    status: 'Target Backend Architecture',
+    input: 'The samples around a hit',
+    operation: 'Flags invalid samples, noisy channels and noisy time steps',
+    output: 'The flagged share of the region',
+    purpose: 'Shows how clean the data behind a candidate are.',
+    status: 'Implemented',
   },
   {
     id: 'stage-5',
     number: '05',
-    name: 'Self-Supervised Spectral Encoding',
+    name: 'Window features',
     layer: 'Machine Learning',
-    input: 'Screened time-frequency patch matrix (Time x Frequency)',
-    operation:
-      'Convolutional / Transformer feature extraction trained via masked patch reconstruction on nominal sky',
-    output: '512-dimensional continuous latent embedding vector z',
-    purpose:
-      'Maps complex morphology and spectrotemporal structure into a compact mathematical manifold.',
-    status: 'Target Backend Architecture',
+    input: 'Windows of 16 time steps by 16 channels',
+    operation: 'Computes 11 features per window and scores them with a robust z-score and an Isolation Forest',
+    output: 'Windows that differ from the rest of the tile',
+    purpose: 'Finds unusual shapes, such as bursts, without a list of known signals.',
+    status: 'Implemented',
   },
   {
     id: 'stage-6',
     number: '06',
-    name: 'Normality & Anomaly Estimation',
-    layer: 'Machine Learning',
-    input: 'Latent embedding z and reconstructed spectrogram',
-    operation:
-      'Reconstruction residual calculation (L2/SSIM) combined with latent manifold local density estimation',
-    output: 'Uncalibrated statistical anomaly score A_raw in [0, 1]',
-    purpose:
-      'Quantifies how poorly the observation fits the learned baseline distribution of known signals.',
-    status: 'Target Backend Architecture',
+    name: 'Drift integration',
+    layer: 'Signal Processing',
+    input: 'One normalised tile',
+    operation: 'Sums power along straight paths of up to 128 channels of drift in either direction',
+    output: 'Tracks with a signal-to-noise ratio in sigma',
+    purpose: 'Finds narrow signals that are too weak to see in any single time step.',
+    status: 'Implemented',
   },
   {
     id: 'stage-7',
     number: '07',
-    name: 'Doppler Drift Rate Estimation (df/dt)',
-    layer: 'Machine Learning',
-    input: 'Dynamic spectrum time-frequency track',
-    operation:
-      'Radon transform / Taylor-tree linear chirp search across topocentric drift velocities',
-    output: 'Calculated drift rate df/dt (Hz/s) and coherence significance metric',
-    purpose:
-      'Verifies whether signal trajectory matches expected orbital acceleration of non-terrestrial sources.',
-    status: 'Implemented (Frontend Prototype)',
+    name: 'Join and measure',
+    layer: 'Signal Processing',
+    input: 'Hits from all tiles',
+    operation: 'Joins hits that overlap, then fits the frequency track of each one',
+    output: 'One measurement per signal: frequency, drift rate, uncertainty and duration',
+    purpose: 'Prevents one signal from appearing as many candidates.',
+    status: 'Implemented',
   },
   {
     id: 'stage-8',
     number: '08',
-    name: 'Composite Candidate Scoring',
+    name: 'Interference checks',
     layer: 'Scientific Interface',
-    input: 'Anomaly score, drift coherence, persistence duration, and RFI catalog correlation',
-    operation: 'Multi-factor weighted evidence aggregation with strict interference penalties',
-    output: 'Calibrated candidate rank score S_candidate and priority tier',
-    purpose:
-      'Orders millions of observed frequency channels into a manageable queue for human review.',
-    status: 'Implemented (Frontend Prototype)',
+    input: 'Measured signals and, if available, ON and OFF pointings',
+    operation: 'Applies four rules for known interference; the ON/OFF test looks for the signal away from the target',
+    output: 'The rules that matched and an ON/OFF verdict',
+    purpose: 'Most unusual signals come from the ground or from the receiver.',
+    status: 'Implemented',
   },
   {
     id: 'stage-9',
     number: '09',
-    name: 'Human-in-the-Loop Investigation',
+    name: 'Score',
     layer: 'Scientific Interface',
-    input: 'Prioritized candidate dossier with waterfall plots and provenance metadata',
-    operation:
-      'Interactive visual verification by astronomers: off-pointing checks, catalog cross-checks, and audio review',
-    output: 'Logged review disposition: Confirmed Candidate, Known RFI / Artifact, or Unresolved',
-    purpose:
-      'Ensures machine outputs are critically inspected before any scientific claim or telescope retargeting.',
-    status: 'Implemented (Frontend Prototype)',
+    input: 'All evidence for a candidate',
+    operation: 'Adds up to 35 points for anomaly, 25 for drift, 20 for persistence and 20 for data quality, then scales the sum down for interference',
+    output: 'A priority from 0 to 100 and a band',
+    purpose: 'Orders the review queue. The score is not a probability.',
+    status: 'Implemented',
   },
   {
     id: 'stage-10',
     number: '10',
-    name: 'Archival Provenance & Follow-up Trigger',
+    name: 'Human review',
     layer: 'Scientific Interface',
-    input: 'Verified candidate record with complete processing configuration and timestamps',
-    operation:
-      'Cryptographic hash generation, archival storage, and VOEvent dispatch to partner facilities',
-    output: 'Immutable audit ledger entry and coordinated multi-observatory pointing request',
-    purpose:
-      'Guarantees scientific reproducibility and coordinates independent replication attempts.',
-    status: 'Implemented (Frontend Prototype)',
+    input: 'A ranked candidate with its spectrogram and evidence',
+    operation: 'A person inspects it and records a decision with a reason',
+    output: 'A review history and a dossier in JSON and PDF',
+    purpose: 'No automatic step may decide what a signal is.',
+    status: 'Implemented',
   },
 ];
 
 export const CANDIDATE_LIFECYCLE_STAGES: CandidateLifecycleStage[] = [
   {
     step: '01',
-    title: 'Raw Telemetry Ingestion',
-    description:
-      'Telescope antenna stream channelized and organized into discrete observation sessions.',
-    criteria: 'Receiver locked, timestamp synchronized, and calibration diode verified.',
-    outcome: 'Session Registered',
+    title: 'Detected',
+    description: 'A scan finds a signal and stores it with its measurements.',
+    criteria: 'Among the 25 strongest hits of the run.',
+    outcome: 'Unreviewed',
   },
   {
     step: '02',
-    title: 'Automated Screening',
-    description:
-      'Bandpass normalization, RFI mask application, and multi-beam coincidence screening.',
-    criteria: 'Baseline variance within nominal limits; no universal all-beam saturation.',
-    outcome: 'Screened Observation',
+    title: 'Opened for review',
+    description: 'A reviewer starts to inspect the evidence.',
+    criteria: 'A reviewer name and a reason are recorded with every step.',
+    outcome: 'Under review',
   },
   {
     step: '03',
-    title: 'Statistical Anomaly Flag',
-    description:
-      'Neural encoder identifies high reconstruction residual or outlier latent manifold density.',
-    criteria: 'Anomaly threshold A_raw > theta_screen (top 0.1% of session volume).',
-    outcome: 'Flagged Anomaly',
+    title: 'More data needed',
+    description: 'The evidence is not enough to decide, for example without OFF pointings.',
+    criteria: 'The reviewer chooses this.',
+    outcome: 'Needs more data',
   },
   {
     step: '04',
-    title: 'Candidate Elevation',
-    description:
-      'Observation verified to exhibit persistent temporal duration (>120s) and non-zero drift.',
-    criteria:
-      'Persistence verified; catalog cross-match < 0.15 against known satellite ephemerides.',
-    outcome: 'Candidate Event',
+    title: 'Explained',
+    description: 'The signal matches a known kind of interference.',
+    criteria: 'The reviewer chooses this. Rules can lower the score but cannot set the status.',
+    outcome: 'Likely interference',
   },
   {
     step: '05',
-    title: 'Astronomer Interactive Review',
-    description:
-      'Investigator inspects dynamic spectrum waterfall, drift history, and audio demodulation in AETHON.',
-    criteria: 'Expert inspection of local instrumental gain curves and polarization states.',
-    outcome: 'Human Audit Complete',
+    title: 'Kept for study',
+    description: 'The signal passed the checks so far and has no explanation yet.',
+    criteria: 'The reviewer chooses this. It is not a claim about the origin.',
+    outcome: 'Interesting',
   },
   {
     step: '06',
-    title: 'Independent Follow-up Pointing',
-    description:
-      'Observatory executes On-Off-On-Off cadence on target coordinates to test spatial localization.',
-    criteria:
-      'Signal detected during On-target pointing; completely absent during Off-target pointing.',
-    outcome: 'Spatial Coherence Verified',
-  },
-  {
-    step: '07',
-    title: 'Final Disposition',
-    description:
-      'Permanent classification assigned in archival registry with full provenance history.',
-    criteria: 'Independent consensus across observing team and external cross-checks.',
-    outcome: 'Confirmed Candidate / RFI Artifact / Unresolved',
+    title: 'Closed',
+    description: 'The candidate needs no further work.',
+    criteria: 'The reviewer chooses this. The record and its history stay.',
+    outcome: 'Dismissed',
   },
 ];
 
 export const DATA_FORMAT_SPECS: DataFormatSpec[] = [
   {
-    extension: '.fits',
-    name: 'Flexible Image Transport System (FITS)',
-    role: 'Standard astronomical container for multidimensional image cubes, tables, and calibrated spectra.',
-    status: 'Target Native Support',
-    strengths:
-      'Self-documenting ASCII header blocks, immutable coordinate systems (WCS), universal astronomical toolchain support.',
-    caveat:
-      'Higher storage overhead for streaming high-cadence time series compared to raw binary filterbanks.',
+    extension: '.fil',
+    name: 'SIGPROC Filterbank',
+    role: 'A short header followed by power samples; common in pulsar and SETI work.',
+    status: 'Supported',
+    strengths: 'Simple and fast to read in blocks.',
+    caveat: '8-, 16- and 32-bit samples only. AETHON reads the first polarization.',
   },
   {
     extension: '.h5',
-    name: 'Hierarchical Data Format 5 (HDF5)',
-    role: 'Modern wideband spectral container utilized by Breakthrough Listen (blimpy) and high-throughput correlators.',
-    status: 'Future Roadmap (Not Ingestible)',
-    strengths:
-      'Internal chunking, built-in gzip/bitshuffle compression, hierarchical grouping of multi-beam Stokes parameters.',
-    caveat:
-      'Complex I/O stack; not directly ingestible by AETHON pipeline in current release.',
+    name: 'Filterbank in HDF5',
+    role: 'The compressed form of the same data that Breakthrough Listen publishes.',
+    status: 'Supported',
+    strengths: 'Smaller files; blocks can be read without unpacking the whole file.',
+    caveat: 'Reads the filterbank layout, not every HDF5 file.',
   },
   {
-    extension: '.fil',
-    name: 'SIGPROC Filterbank Format',
-    role: 'De facto standard binary stream format for pulsar discovery and single-pulse radio searches.',
-    status: 'Target Native Support',
-    strengths:
-      'Ultra-low overhead contiguous binary matrices (Time x Frequency); fast sequential streaming.',
-    caveat:
-      'Minimal metadata header; easily corrupted if byte-endianness or channel bandwidth signs are misconfigured.',
+    extension: '.fits',
+    name: 'Flexible Image Transport System',
+    role: 'The general file standard of astronomy.',
+    status: 'Supported',
+    strengths: 'Carries its own description of axes and units.',
+    caveat: 'Spectral images and radio tables only. Pictures of the sky are rejected.',
   },
   {
-    extension: '.csv / .json',
-    name: 'Tabular / Structured Interchange Formats',
-    role: 'Lightweight demonstration interchange formats for metadata exchange, candidate rosters, and telemetry export.',
-    status: 'Interchange Only (Not Ingestible)',
-    strengths: 'Human-readable, browser-native JSON parsing, seamless web API transmission.',
-    caveat:
-      'Metadata export and interchange only. Completely unsuited for raw gigahertz radio spectra.',
+    extension: '.json / .pdf',
+    name: 'Dossier export',
+    role: 'A candidate with its evidence, score and review history.',
+    status: 'Export only',
+    strengths: 'JSON for programs, PDF with a spectrogram for people.',
+    caveat: 'Cannot be imported.',
   },
 ];
 
 export const EVALUATION_BASELINES: EvaluationBaseline[] = [
   {
-    name: 'Peak SNR Spectral Thresholding',
-    type: 'Heuristic Radiometry',
-    mechanism:
-      'Flags frequency channels whose integrated power exceeds 6-sigma above local baseline noise.',
-    roleInEvaluation:
-      'Provides the standard classical detection baseline; struggles with low-SNR drifting carriers.',
+    name: 'Robust z-score baseline',
+    type: 'Statistics',
+    mechanism: 'Compares 11 features of each window with the median window.',
+    roleInEvaluation: 'Found 17 of 17 signals; flagged something in 2 of 10 noise-only files.',
   },
   {
-    name: 'Incoherent Doppler Tree (turboSETI)',
-    type: 'Classical Search',
-    mechanism:
-      'Sums pixel intensities along linear chirp trajectories in time-frequency waterfall data.',
-    roleInEvaluation:
-      'Gold-standard benchmark for drifting narrowband carriers; sensitive but computationally intensive and limited to linear slopes.',
+    name: 'Isolation Forest',
+    type: 'Machine learning',
+    mechanism: 'Isolates unusual windows with 100 random trees.',
+    roleInEvaluation: 'Found 14 of 17 signals; flagged something in 3 of 10 noise-only files.',
   },
   {
-    name: 'Isolation Forest (iForest)',
-    type: 'Shallow Machine Learning',
-    mechanism:
-      'Measures tree isolation depth on extracted hand-crafted spectral statistical features (kurtosis, skew, variance).',
-    roleInEvaluation:
-      'Tests whether deep representation learning is necessary compared to lightweight tabular ensemble methods.',
+    name: 'Drift integration',
+    type: 'Signal processing',
+    mechanism: 'Sums power along straight drift paths.',
+    roleInEvaluation: 'Found 17 of 17 signals; flagged nothing in 10 noise-only files.',
   },
   {
-    name: 'One-Class Support Vector Machine (OC-SVM)',
-    type: 'Kernel Boundary Estimator',
-    mechanism:
-      'Fits a maximum-margin hyperplane enclosing nominal background spectral embeddings in RKHS.',
-    roleInEvaluation:
-      'Evaluates boundary calibration stability on high-dimensional normal feature distributions.',
+    name: 'All three together',
+    type: 'Default',
+    mechanism: 'A hit from any of the three counts.',
+    roleInEvaluation: 'Found 17 of 17 signals; flagged something in 3 of 10 noise-only files.',
   },
   {
-    name: 'Convolutional Autoencoder (Baseline AE)',
-    type: 'Deep Neural Network',
-    mechanism:
-      'Simple 4-layer 2D CNN trained with MSE reconstruction loss on dynamic spectrogram patches.',
-    roleInEvaluation:
-      'Direct comparative baseline against AETHON proposed self-supervised masked transformer architecture.',
+    name: 'Autoencoder',
+    type: 'Neural network',
+    mechanism: 'Flags windows that the network reconstructs badly.',
+    roleInEvaluation: 'Found 0 of 17 signals, so it is off by default.',
   },
 ];
 
 export const SCIENTIFIC_REFERENCES: ReferenceItem[] = [
   {
     id: 1,
-    authors: 'Sheikh, S. Z., Smith, S., Siemens, M., et al.',
+    authors: 'Sheikh, S. Z., et al.',
     year: 2021,
     title:
-      'Analysis of the Breakthrough Listen candidate signal BLC1 with a microwave optical link',
-    venue: 'Nature Astronomy, 5(11), 1153–1162',
+      'Analysis of the Breakthrough Listen signal of interest blc1 with a technosignature verification framework',
+    venue: 'Nature Astronomy, 5, 1153',
     doiOrUrl: 'https://doi.org/10.1038/s41550-021-01508-8',
     relevance:
-      'Authoritative case study demonstrating how an apparent narrowband drifting candidate (BLC1) was ultimately traced to complex terrestrial intermodulation interference during rigorous verification.',
+      'Shows how a narrow drifting signal that passed the automated tests was traced to local interference.',
   },
   {
     id: 2,
@@ -529,25 +484,25 @@ export const SCIENTIFIC_REFERENCES: ReferenceItem[] = [
   },
   {
     id: 3,
-    authors: 'Price, D. C., Croft, S., Enriquez, J. E., et al.',
+    authors: 'Lebofsky, M., Croft, S., Siemion, A. P. V., et al.',
     year: 2019,
     title:
-      'The Breakthrough Listen Search for Intelligent Life: Wideband Data Ingestion and Analysis with BLIMPY',
-    venue: 'The Astronomical Journal, 157(3), 122',
-    doiOrUrl: 'https://doi.org/10.3847/1538-3881/aaff5a',
+      'The Breakthrough Listen Search for Intelligent Life: Public Data, Formats, Reduction, and Archiving',
+    venue: 'Publications of the Astronomical Society of the Pacific, 131(1006), 124505',
+    doiOrUrl: 'https://doi.org/10.1088/1538-3873/ab3e82',
     relevance:
-      'Defines modern high-cadence astronomical data structures (HDF5 and SIGPROC filterbanks) and standard wideband waterfall search conventions.',
+      'Describes the public data products and file formats of Breakthrough Listen that AETHON reads.',
   },
   {
     id: 4,
-    authors: 'Margot, J.-L., Greenberg, A. H., Pinchuk, P., et al.',
-    year: 2021,
+    authors: 'Margot, J.-L., et al.',
+    year: 2018,
     title:
-      'A Search for Technosignatures around 821 Stars with the Green Bank Telescope at 1.15–1.73 GHz',
-    venue: 'The Astronomical Journal, 161(2), 55',
-    doiOrUrl: 'https://doi.org/10.3847/1538-3881/abd3a7',
+      'A Search for Technosignatures from 14 Planetary Systems in the Kepler Field with the Green Bank Telescope at 1.15–1.73 GHz',
+    venue: 'The Astronomical Journal, 155(5), 209',
+    doiOrUrl: 'https://doi.org/10.3847/1538-3881/aabb03',
     relevance:
-      'Details Doppler drift search parameters, spatial on-off spatial confirmation procedures, and statistical candidate pruning algorithms.',
+      'A narrowband drift search with the Green Bank Telescope, the kind of search that the drift stage of AETHON performs.',
   },
   {
     id: 5,
@@ -589,6 +544,6 @@ export const SCIENTIFIC_REFERENCES: ReferenceItem[] = [
     venue: 'Nature Astronomy, 7(4), 492–502',
     doiOrUrl: 'https://doi.org/10.1038/s41550-022-01872-z',
     relevance:
-      'Demonstrates deep-learning unsupervised feature representation for isolating anomalous signals from massive radio survey data, validating the viability of latent embedding discovery.',
+      'Shows that deep learning can reduce false positives in a large technosignature search. AETHON does not use this method.',
   },
 ];

@@ -19,6 +19,7 @@ from app.datasets.archive_client import MAX_REDIRECT_HOPS, is_safe_remote_url
 from app.ingestion.adapters.base import BaseFormatAdapter
 from app.ingestion.adapters.filterbank import FilterbankAdapter
 from app.ingestion.adapters.fits import FitsAdapter
+from app.ingestion.adapters.hdf5 import Hdf5Adapter
 from app.ingestion.exceptions import (
     EmptyFileError,
     FileSizeExceededError,
@@ -64,6 +65,7 @@ class DatasetImportService:
         self._adapters: dict[str, BaseFormatAdapter] = {
             "fil": FilterbankAdapter(),
             "fits": FitsAdapter(),
+            "h5": Hdf5Adapter(),
         }
 
     async def import_dataset(
@@ -80,7 +82,7 @@ class DatasetImportService:
 
         Raises:
             ValueError: If the remote URL fails SSRF safety checks.
-            UnsupportedFormatError: If the remote file format is unsupported (.h5, .raw, etc.).
+            UnsupportedFormatError: If the remote file format is unsupported (.raw, etc.).
             FileSizeExceededError: If the remote file exceeds the configured import limit.
             InvalidFileContentError: If checksum verification fails or parsing errors occur.
         """
@@ -103,8 +105,8 @@ class DatasetImportService:
             raise UnsupportedFormatError(
                 message=(
                     f"Remote file '{clean_filename}' format '{ext or 'unknown'}' is unsupported. "
-                    f"AETHON requires direct filterbank or radio FITS data ({supported}). "
-                    "HDF5 (.h5) and raw baseband formats are not directly ingestible."
+                    f"AETHON reads filterbank, HDF5 and radio FITS files ({supported}), "
+                    "not raw baseband."
                 ),
                 details={"filename": clean_filename, "url": url},
             )

@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { API_BASE_URL, isDemoMode, normalizeApiError, getCandidatePdfUrl } from '../src/lib/api.ts';
+import { API_BASE_URL, isDemoMode, normalizeApiError } from '../src/lib/api.ts';
 import {
   HealthStatusSchema,
   ObservationRecordResponseSchema,
   ObservationListResponseSchema,
   SpectralSliceResponseSchema,
-  DetectionResponseSchema,
-  AnalysisResponseSchema,
   CandidateSchema,
   CandidateListResponseSchema,
 } from '../src/types/schemas.ts';
@@ -99,15 +97,6 @@ test('Error normalization converts network and HTTP errors accurately', () => {
   const norm404 = normalizeApiError(fake404);
   assert.ok(norm404.message.includes('not found'));
   assert.equal(norm404.code, 'NOT_FOUND');
-});
-
-test('Candidate PDF URL construction handles versions safely', () => {
-  const urlLatest = getCandidatePdfUrl('cand_1234');
-  assert.ok(urlLatest.endsWith('/candidates/cand_1234/dossier.pdf'));
-  assert.ok(!urlLatest.includes('version='));
-
-  const urlV2 = getCandidatePdfUrl('cand_1234', 2);
-  assert.ok(urlV2.endsWith('/candidates/cand_1234/dossier.pdf?version=2'));
 });
 
 test('Backend HealthStatus schema parses valid response', () => {
@@ -255,48 +244,4 @@ test('Candidate schema parses real candidate record', () => {
     offset: 0,
   });
   assert.ok(listParsed.success, 'Candidate list schema must validate successfully');
-});
-
-test('Detection and Analysis schemas validate standard responses', () => {
-  const sampleDetection = {
-    observation_id: 'obs_test_001',
-    analysis_run_id: 'run_det_001',
-    matrix_shape: [32, 64],
-    total_windows_evaluated: 10,
-    anomalous_regions: [],
-    anomalous_fraction: 0.0,
-    pipeline_config: {},
-    provenance: {},
-    scientific_disclaimer: 'Empirical assessment',
-  };
-  const detParsed = DetectionResponseSchema.safeParse(sampleDetection);
-  assert.ok(detParsed.success, 'DetectionResponseSchema should parse valid structure');
-
-  const sampleAnalysis = {
-    observation_id: 'obs_test_001',
-    analysis_run_id: 'run_ana_001',
-    trajectory: {
-      points: [],
-      total_points: 0,
-      valid_points: 0,
-      extraction_method: 'centroid_tracking',
-    },
-    drift_estimate: {
-      drift_rate_hz_per_s: 0.12,
-      drift_rate_index_slope: 0.02,
-      sample_count: 8,
-      r_squared: 0.95,
-    },
-    temporal: {
-      valid_time_fraction: 1.0,
-      temporal_persistence: 0.92,
-      temporal_variability: 0.05,
-      temporal_profile_snr: 12.0,
-      temporal_notes: 'Stable profile',
-    },
-    pipeline_config: {},
-    scientific_disclaimer: 'Analytical fit',
-  };
-  const anaParsed = AnalysisResponseSchema.safeParse(sampleAnalysis);
-  assert.ok(anaParsed.success, 'AnalysisResponseSchema should parse valid structure');
 });

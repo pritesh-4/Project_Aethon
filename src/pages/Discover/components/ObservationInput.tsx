@@ -46,9 +46,7 @@ export function ObservationInput({
     async (acceptedFiles: File[], fileRejections: unknown[]) => {
       setErrorMsg(null);
       if (fileRejections && (fileRejections as unknown[]).length > 0) {
-        setErrorMsg(
-          'Unsupported format — please select a .fil or .fits astronomical observation file.'
-        );
+        setErrorMsg('Unsupported format — please select a .fil, .h5 or .fits observation file.');
         return;
       }
 
@@ -91,7 +89,7 @@ export function ObservationInput({
     disabled: disabled || isUploading,
     accept: {
       'application/fits': ['.fits', '.fit'],
-      'application/octet-stream': ['.fil'],
+      'application/octet-stream': ['.fil', '.h5', '.hdf5'],
     },
   });
 
@@ -174,7 +172,7 @@ export function ObservationInput({
           <Upload className="h-3.5 w-3.5" />
           <span>Upload a File</span>
           <span className="text-[10px] px-1 py-0.2 rounded bg-[#FAF8F5] text-[#7E8B96] border border-[#D6D2C9]">
-            .fil · .fits
+            .fil · .h5 · .fits
           </span>
         </button>
       </div>
@@ -228,7 +226,7 @@ export function ObservationInput({
                 <div className="sm:col-span-3 p-6 rounded-[4px] border border-[#D6D2C9] bg-[#FAF8F5] text-center space-y-2 text-xs text-[#56616A]">
                   <div>No observations currently stored in local repository.</div>
                   <div className="text-[11px] text-[#7E8B96]">
-                    Import an observation from the Public Dataset Library or upload a .fil/.fits
+                    Import an observation from the Public Dataset Library or upload a .fil/.h5/.fits
                     file.
                   </div>
                 </div>
@@ -308,7 +306,7 @@ export function ObservationInput({
               <span className="text-[#7E8B96] uppercase tracking-wider font-semibold">
                 Upload observation file
               </span>
-              <span className="text-[#7E8B96]">.fil · .fits · 100 MB max</span>
+              <span className="text-[#7E8B96]">.fil · .h5 · .fits · 100 MB max</span>
             </div>
 
             <div
@@ -383,7 +381,7 @@ export function ObservationInput({
                     </div>
 
                     <div className="font-mono text-xs text-[#56616A]">
-                      Breakthrough Listen Filterbank (.fil) or Radio FITS (.fits, .fit)
+                      Filterbank (.fil, .h5) or Radio FITS (.fits, .fit)
                     </div>
                     <div className="text-[11px] text-[#7E8B96]">100 MB maximum file size</div>
                   </motion.div>
@@ -439,7 +437,7 @@ export function ObservationInput({
           {/* Machine Telemetry Row */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#EAE7E0] text-xs font-mono">
             <div>
-              <span className="block text-[10px] text-[#7E8B96] uppercase">Center Frequency</span>
+              <span className="block text-[10px] text-[#7E8B96] uppercase">First channel</span>
               <span className="text-[#17202A] text-xs font-semibold">
                 {selectedObservation.frequencyMHz != null
                   ? `${selectedObservation.frequencyMHz.toFixed(4)} MHz`

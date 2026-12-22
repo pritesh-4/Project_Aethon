@@ -1,10 +1,12 @@
 """Internal coordinator service orchestrating candidates, evidence, scoring, and dossiers."""
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.analysis.rfi_rules import RFIEvaluationResult
 from app.analysis.schemas import AnalysisResult
 from app.candidates.dossier import generate_candidate_dossier
 from app.candidates.eligibility import check_candidate_eligibility
@@ -12,6 +14,7 @@ from app.candidates.evidence import (
     create_analysis_evidence,
     create_detection_evidence,
     create_quality_evidence,
+    create_rfi_rule_evidence,
 )
 from app.candidates.exceptions import (
     CandidateNotFoundError,
@@ -32,6 +35,7 @@ from app.candidates.schemas import (
 from app.candidates.scoring import CandidateScoringConfig, assess_candidate_evidence
 from app.detection.schemas import AnomalousRegion
 from app.processing.models import RfiAssessmentReport
+from app.representation.models import CanonicalSlice
 
 
 class CandidateService:
@@ -57,6 +61,9 @@ class CandidateService:
         physical_coordinates: dict[str, Any] | None = None,
         scoring_config: CandidateScoringConfig | None = None,
         is_synthetic: bool = False,
+        rfi_rules: RFIEvaluationResult | None = None,
+        run_id: str | None = None,
+        exclude_candidate_ids: Collection[str] = (),
     ) -> tuple[Candidate, bool]:
         """Convert a detection into a persistent candidate or group with existing.
 
@@ -70,6 +77,9 @@ class CandidateService:
             physical_coordinates: Optional physical center frequency and duration metadata.
             scoring_config: Optional custom CandidateScoringConfig.
             is_synthetic: Whether candidate represents synthetic benchmark injection.
+            rfi_rules: Optional verdict of the terrestrial interference rules.
+            run_id: Analysis run that produced the evidence.
+            exclude_candidate_ids: Candidates known to be different signals, never grouped into.
 
         Returns:
             tuple[Candidate, bool]: (candidate_record, is_newly_created).
@@ -107,7 +117,9 @@ class CandidateService:
         evidence_items: list[EvidenceItem] = []
         if detection:
             evidence_items.extend(
-                create_detection_evidence(detection=detection, observation_id=observation_id)
+                create_detection_evidence(
+                    detection=detection, observation_id=observation_id, analysis_run_id=run_id
+                )
             )
         if rfi_report:
             evidence_items.append(
@@ -115,14 +127,17 @@ class CandidateService:
                     rfi_report=rfi_report,
                     observation_id=observation_id,
                     target_region=target_region,
+                    run_id=run_id,
                 )
             )
         if analysis_result:
             evidence_items.extend(
                 create_analysis_evidence(
-                    analysis_res=analysis_result, observation_id=observation_id
+                    analysis_res=analysis_result, observation_id=observation_id, run_id=run_id
                 )
             )
+        if rfi_rules:
+            evidence_items.append(create_rfi_rule_evidence(rfi_rules, observation_id, run_id))
 
         det_id = (
             detection.detection_id if detection else (detection_id or f"det_{uuid.uuid4().hex[:8]}")
@@ -130,13 +145,28 @@ class CandidateService:
 
         # 3. Duplicate Detection & Grouping
         existing_cands, _ = self.repository.list_candidates(
-            observation_id=observation_id, limit=100
+            observation_id=observation_id, limit=1000
         )
         matching_cand, rationale = find_matching_candidate(
             observation_id=observation_id,
             target_region=target_region,
-            existing_candidates=existing_cands,
+            existing_candidates=[
+                c for c in existing_cands if c.candidate_id not in exclude_candidate_ids
+            ],
         )
+
+        analysis_id = analysis_result.analysis_run_id if analysis_result else None
+        # What the caller measured for the whole signal beats the bounds of one window
+        coords = dict(physical_coordinates or {})
+        if detection and detection.window:
+            window = detection.window
+            for key, value in (
+                ("freq_center_hz", window.freq_center_hz),
+                ("bandwidth_hz", window.bandwidth_hz),
+                ("duration_s", window.time_span_s),
+            ):
+                if value is not None:
+                    coords.setdefault(key, value)
 
         if matching_cand is not None:
             # Group into existing candidate
@@ -147,6 +177,13 @@ class CandidateService:
                 new_evidence=evidence_items,
                 grouping_rationale=rationale,
             )
+            updated_cand.physical_coordinates.update(coords)
+            for ids, new_id in (
+                (updated_cand.processing_run_ids, run_id),
+                (updated_cand.analysis_run_ids, analysis_id),
+            ):
+                if new_id and new_id not in ids:
+                    ids.append(new_id)
             # Re-assess with updated evidence
             next_ver = (
                 (updated_cand.current_assessment.version + 1)
@@ -168,15 +205,6 @@ class CandidateService:
         cand_id = f"cand_{uuid.uuid4().hex[:12]}"
         now_utc = datetime.now(UTC).isoformat()
 
-        coords = physical_coordinates or {}
-        if detection and detection.window:
-            if detection.window.freq_center_hz is not None:
-                coords["freq_center_hz"] = detection.window.freq_center_hz
-            if detection.window.bandwidth_hz is not None:
-                coords["bandwidth_hz"] = detection.window.bandwidth_hz
-            if detection.window.time_span_s is not None:
-                coords["duration_s"] = detection.window.time_span_s
-
         new_candidate = Candidate(
             candidate_id=cand_id,
             created_at_utc=now_utc,
@@ -184,8 +212,8 @@ class CandidateService:
             status=CandidateStatus.UNREVIEWED,
             source_observation_ids=[observation_id],
             associated_detection_ids=[det_id],
-            processing_run_ids=[],
-            analysis_run_ids=[analysis_result.analysis_run_id] if analysis_result else [],
+            processing_run_ids=[run_id] if run_id else [],
+            analysis_run_ids=[analysis_id] if analysis_id else [],
             target_region=target_region,
             physical_coordinates=coords,
             evidence_items=evidence_items,
@@ -231,6 +259,25 @@ class CandidateService:
         self.repository.save_assessment(new_assessment)
         self.repository.save_candidate(candidate)
         return new_assessment
+
+    def set_cadence_evidence(
+        self, candidate_id: str, evidence: EvidenceItem
+    ) -> CandidateAssessment:
+        """Replace the candidate's ON/OFF result and score it again."""
+        candidate = self.get_candidate(candidate_id)
+        candidate.evidence_items = [
+            e for e in candidate.evidence_items if e.evidence_type is not evidence.evidence_type
+        ] + [evidence]
+        self.repository.save_candidate(candidate)
+        return self.assess_candidate(candidate_id)
+
+    def delete_for_observation(self, observation_id: str) -> int:
+        """Remove every candidate of an observation with its assessments and saved PDFs."""
+        candidate_ids = self.repository.delete_for_observation(observation_id)
+        for candidate_id in candidate_ids:
+            for pdf in self.dossiers_dir.glob(f"{candidate_id}_*.pdf"):
+                pdf.unlink(missing_ok=True)
+        return len(candidate_ids)
 
     def review_candidate(
         self,
@@ -297,9 +344,10 @@ class CandidateService:
         self,
         candidate_id: str,
         assessment_version: int | None = None,
+        spectrogram: CanonicalSlice | None = None,
     ) -> Path:
-        """Generate and save publication-grade PDF dossier, returning file path."""
+        """Render the PDF dossier, with a spectrogram if one is given, and return its path."""
         dossier = self.generate_dossier(candidate_id, assessment_version=assessment_version)
         safe_filename = f"{candidate_id}_assessment_v{dossier.assessment_version}.pdf"
         out_path = self.dossiers_dir / safe_filename
-        return generate_candidate_pdf(dossier=dossier, output_path=out_path)
+        return generate_candidate_pdf(dossier, out_path, spectrogram)

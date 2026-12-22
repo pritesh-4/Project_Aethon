@@ -426,16 +426,16 @@ async def test_checksum_mismatch_rejected(
 async def test_unsupported_format_rejected(
     import_env: tuple[Settings, ObservationRepository, bytes, str, str],
 ) -> None:
-    """Rejects .h5 or other unsupported formats before downloading."""
+    """Rejects raw baseband and other unsupported formats before downloading."""
     settings, repo, _, _, _ = import_env
 
     client = httpx.AsyncClient(follow_redirects=False)
     service = DatasetImportService(settings, repo, client=client)
 
-    req = PublicDatasetImportRequest(url="https://seti.berkeley.edu/raw_sample.h5")
+    req = PublicDatasetImportRequest(url="https://seti.berkeley.edu/raw_sample.raw")
     with pytest.raises(UnsupportedFormatError) as exc:
         await service.import_dataset(req)
-    assert "hdf5 (.h5)" in str(exc.value).lower()
+    assert "raw baseband" in str(exc.value).lower()
 
 
 @pytest.mark.anyio

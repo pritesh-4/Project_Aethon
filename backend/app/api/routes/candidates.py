@@ -1,7 +1,5 @@
 """FastAPI HTTP router for scientific candidate management, triage, and case files."""
 
-from pathlib import Path
-
 from fastapi import (
     APIRouter,
     Query,
@@ -13,15 +11,14 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 
+from app.api.deps import get_candidate_service, get_repository, get_slice_service
 from app.candidates.exceptions import CandidateNotFoundError
-from app.candidates.repository import CandidateRepository
 from app.candidates.schemas import (
     CandidateAssessment,
     CandidateDossier,
     CandidateStatus,
 )
-from app.candidates.service import CandidateService
-from app.core.config import settings as default_settings
+from app.pipeline.run import candidate_spectrogram, save_region
 from app.schemas.candidates import (
     AssessCandidateRequest,
     CandidateListResponse,
@@ -33,14 +30,6 @@ from app.schemas.candidates import (
 from app.schemas.error import ApiErrorResponse
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
-
-
-def _get_candidate_service(request: Request) -> CandidateService:
-    """Retrieve CandidateService initialized with application settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    repo = CandidateRepository(db_path=Path(app_settings.db_path))
-    dossiers_dir = Path(app_settings.data_dir) / "dossiers"
-    return CandidateService(repository=repo, dossiers_dir=dossiers_dir)
 
 
 @router.get(
@@ -61,7 +50,7 @@ def list_candidates(
     offset: int = Query(0, ge=0, description="Page offset"),
 ) -> CandidateListResponse:
     """Query paginated candidate records matching operational filter criteria."""
-    service = _get_candidate_service(request)
+    service = get_candidate_service(request)
     items, total = service.list_candidates(
         observation_id=observation_id,
         status=status_filter,
@@ -84,6 +73,7 @@ def list_candidates(
     response_model=CandidateResponse,
     summary="Create or group a scientific candidate record",
     responses={
+        status.HTTP_404_NOT_FOUND: {"model": ApiErrorResponse},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ApiErrorResponse},
     },
 )
@@ -91,13 +81,13 @@ def create_candidate(
     request: Request,
     payload: CreateCandidateRequest,
 ) -> CandidateResponse:
-    """Create a new candidate or group into an existing candidate based on spatial proximity."""
-    service = _get_candidate_service(request)
-    candidate, _ = service.create_or_group_candidate(
-        observation_id=payload.observation_id,
-        target_region=payload.target_region,
-        detection_id=payload.detection_id,
-        physical_coordinates=payload.physical_coordinates,
+    """Measure a region of an observation and record it as a candidate with its evidence."""
+    candidate = save_region(
+        get_repository(request).get_internal_record(payload.observation_id),
+        payload.observation_id,
+        payload.target_region.model_dump(),
+        get_slice_service(request),
+        get_candidate_service(request),
         scoring_config=payload.scoring_config,
         is_synthetic=payload.is_synthetic,
     )
@@ -118,7 +108,7 @@ def get_candidate(
     candidate_id: str = PathParam(..., description="Unique candidate identifier UUID"),
 ) -> CandidateResponse:
     """Retrieve a single candidate record including evidence ledger and current assessment."""
-    service = _get_candidate_service(request)
+    service = get_candidate_service(request)
     candidate = service.get_candidate(candidate_id)
     return CandidateResponse(**candidate.model_dump())
 
@@ -138,7 +128,7 @@ def assess_candidate(
     payload: AssessCandidateRequest | None = None,
 ) -> CandidateAssessment:
     """Re-evaluate candidate evidence under a specified scoring policy and record new version."""
-    service = _get_candidate_service(request)
+    service = get_candidate_service(request)
     cfg = payload.scoring_config if payload else None
     return service.assess_candidate(candidate_id=candidate_id, scoring_config=cfg)
 
@@ -160,7 +150,7 @@ def get_candidate_dossier(
     ),
 ) -> CandidateDossier:
     """Compile an immutable, machine-readable scientific case file snapshot."""
-    service = _get_candidate_service(request)
+    service = get_candidate_service(request)
     return service.generate_dossier(candidate_id=candidate_id, assessment_version=version)
 
 
@@ -179,8 +169,11 @@ def download_candidate_pdf(
     ),
 ) -> FileResponse:
     """Render and download vector PDF case file."""
-    service = _get_candidate_service(request)
-    pdf_path = service.export_dossier_pdf(candidate_id=candidate_id, assessment_version=version)
+    service = get_candidate_service(request)
+    spectrogram = candidate_spectrogram(
+        service.get_candidate(candidate_id), get_slice_service(request)
+    )
+    pdf_path = service.export_dossier_pdf(candidate_id, version, spectrogram)
     if not pdf_path.exists():
         raise CandidateNotFoundError(
             f"PDF dossier for candidate '{candidate_id}' could not be generated."
@@ -209,7 +202,7 @@ def review_candidate(
     candidate_id: str = PathParam(..., description="Unique candidate identifier UUID"),
 ) -> ReviewCandidateResponse:
     """Submit a validated candidate lifecycle review transition and persist audit log."""
-    service = _get_candidate_service(request)
+    service = get_candidate_service(request)
     updated_cand, review = service.review_candidate(
         candidate_id=candidate_id,
         new_status=payload.new_status,

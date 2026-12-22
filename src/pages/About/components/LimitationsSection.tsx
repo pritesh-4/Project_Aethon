@@ -5,7 +5,7 @@ export function LimitationsSection() {
     {
       title: 'Contaminated Normality Baseline (RFI Leakage)',
       description:
-        'If the training archive contains unflagged terrestrial interference, the neural model will learn that RFI is nominal astronomical behavior, depressing anomaly scores for real interference while raising false alarms on clean signals.',
+        'AETHON compares each window with the rest of the same file. If interference fills most of a file, it becomes the normal case and a real signal may stand out less.',
     },
     {
       title: 'Synthetic Injection Bias',
@@ -15,7 +15,7 @@ export function LimitationsSection() {
     {
       title: 'Inter-Instrument Domain Shift',
       description:
-        'A model trained on Green Bank Telescope 100m receiver data cannot be assumed to generalize directly to MeerKAT or Parkes without transfer learning, due to distinct beam sidelobes, cryo-receiver passband ripples, and local RFI environments.',
+        'Settings that work for one telescope may not suit another: receivers, channel widths and local interference differ. Only a handful of real files from Green Bank, Parkes, GMRT and ASKAP were tried.',
     },
     {
       title: 'High False-Positive Review Exhaustion',
@@ -50,8 +50,7 @@ export function LimitationsSection() {
           The most dangerous failure mode in computational astronomy is unwarranted confidence.
           AETHON is fundamentally an outlier detector, not a physical interpreter. Flagging a signal
           as statistically anomalous does <em>not</em> prove new physics, nor does it prove an
-          extraterrestrial presence. It merely flags an observation whose spectrotemporal structure
-          departs from the training baseline.
+          extraterrestrial presence. It only says that part of the data differs from the rest.
         </p>
       </div>
 
@@ -102,10 +101,10 @@ export function LimitationsSection() {
           </div>
           <ul className="list-disc pl-4 space-y-1 text-[#56616A] leading-relaxed">
             <li>Review queues flooded with repetitive LEO satellite transponder interference.</li>
-            <li>Model learning superficial shortcut features (e.g. edge channel artifacts).</li>
+            <li>Detections caused by the edges of the receiver band.</li>
             <li>Catastrophic missed detections on low-SNR drifting signals.</li>
             <li>Overconfident autonomous claims that mislead public communication.</li>
-            <li>Inability to replicate anomaly scores across independent software environments.</li>
+            <li>Scores that cannot be repeated on another computer.</li>
           </ul>
         </div>
       </div>

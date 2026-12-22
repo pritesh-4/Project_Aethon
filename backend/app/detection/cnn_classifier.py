@@ -114,7 +114,7 @@ def normalize_spectrogram(
         Z-score normalized float32 numpy array.
     """
     safe_std = max(float(std), 1e-8)
-    normalized = (matrix - float(mean)) / safe_std
+    normalized: np.ndarray = (matrix - float(mean)) / safe_std
     return normalized.astype(np.float32)
 
 

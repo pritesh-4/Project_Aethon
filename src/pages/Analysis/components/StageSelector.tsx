@@ -12,9 +12,14 @@ const stages: {
   shortQuestion: string;
 }[] = [
   { id: 'observation', num: '01', label: 'Observation', shortQuestion: 'What was observed?' },
-  { id: 'representation', num: '02', label: 'Representation', shortQuestion: 'How is it encoded?' },
-  { id: 'comparison', num: '03', label: 'Comparison', shortQuestion: 'How does it compare?' },
-  { id: 'anomaly', num: '04', label: 'Anomaly', shortQuestion: 'Why is it anomalous?' },
+  { id: 'signal', num: '02', label: 'Signal', shortQuestion: 'What was measured?' },
+  {
+    id: 'interference',
+    num: '03',
+    label: 'Interference',
+    shortQuestion: 'Could it be terrestrial?',
+  },
+  { id: 'score', num: '04', label: 'Score', shortQuestion: 'Why this score?' },
 ];
 
 export function StageSelector({ activeStage, onSelectStage }: StageSelectorProps) {

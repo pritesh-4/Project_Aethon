@@ -15,6 +15,7 @@ from app.representation.models import CanonicalSlice
 from app.representation.readers.base import BaseSliceReader
 from app.representation.readers.filterbank import FilterbankSliceReader
 from app.representation.readers.fits import FitsSliceReader
+from app.representation.readers.hdf5 import Hdf5SliceReader
 from app.schemas.slice import (
     DataQualityInfo,
     SliceIndexRange,
@@ -34,8 +35,11 @@ class SliceService:
     ) -> None:
         self.repository = repository
         self.settings = settings or get_settings()
-        self._filterbank_reader = FilterbankSliceReader()
-        self._fits_reader = FitsSliceReader()
+        self._readers: dict[str, BaseSliceReader] = {
+            "fil": FilterbankSliceReader(),
+            "h5": Hdf5SliceReader(),
+            "fits": FitsSliceReader(),
+        }
 
     def get_slice(
         self,
@@ -119,12 +123,8 @@ class SliceService:
 
         # 6. Delegate to format-specific reader
         fmt = internal_record.format.lower()
-        reader: BaseSliceReader
-        if fmt == "fil":
-            reader = self._filterbank_reader
-        elif fmt in ("fits", "fit"):
-            reader = self._fits_reader
-        else:
+        reader = self._readers.get(fmt)
+        if reader is None:
             raise UnsupportedSliceLayoutError(
                 f"Unsupported source format '{fmt}' for scientific slice extraction."
             )
@@ -312,11 +312,8 @@ class SliceService:
             raise ObservationFileNotFoundError(observation_id=observation_id)
 
         fmt = internal_record.format.lower()
-        if fmt == "fil":
-            reader: BaseSliceReader = self._filterbank_reader
-        elif fmt in ("fits", "fit"):
-            reader = self._fits_reader
-        else:
+        reader = self._readers.get(fmt)
+        if reader is None:
             raise UnsupportedSliceLayoutError(f"Unsupported format '{fmt}' for slice extraction.")
 
         matrix, freq_reversed, reader_backend, reader_warnings = reader.read_slice(

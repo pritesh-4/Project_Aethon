@@ -1,12 +1,11 @@
-import type { DiscoveryStage } from '../types.ts';
+import type { RunStage } from '@/lib/runs.ts';
 
 export interface DiscoveryHeaderProps {
-  stage: DiscoveryStage;
+  stage: RunStage;
 }
 
 export function DiscoveryHeader({ stage }: DiscoveryHeaderProps) {
-  const isAnalyzing =
-    stage === 'prepare' || stage === 'represent' || stage === 'search' || stage === 'rank';
+  const isAnalyzing = stage !== 'idle' && stage !== 'complete';
 
   const statusDot = isAnalyzing
     ? 'bg-[#376A9B]'
@@ -15,7 +14,7 @@ export function DiscoveryHeader({ stage }: DiscoveryHeaderProps) {
       : 'bg-[#7E8B96]';
 
   const statusLabel = isAnalyzing
-    ? 'Pipeline active'
+    ? 'Run in progress'
     : stage === 'complete'
       ? 'Screening complete'
       : 'Standby';
@@ -39,8 +38,8 @@ export function DiscoveryHeader({ stage }: DiscoveryHeaderProps) {
             Discovery
           </h1>
           <p className="text-sm text-[#56616A] leading-relaxed max-w-xl">
-            Select or ingest astronomical survey data to execute unsupervised time–frequency anomaly
-            screening.
+            Choose or upload an observation. Every channel and time sample is searched for drifting
+            narrowband signals and bursts.
           </p>
         </div>
 
