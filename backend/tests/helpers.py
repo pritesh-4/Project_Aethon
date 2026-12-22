@@ -21,8 +21,14 @@ def create_synthetic_filterbank(
     telescope_id: int | None = 6,
     ra_str: str | None = "19h50m47s",
     dec_str: str | None = "08d52m06s",
+    values: np.ndarray | None = None,
 ) -> Path:
-    """Generate a genuine synthetic SIGPROC filterbank (.fil) file via blimpy."""
+    """Generate a genuine synthetic SIGPROC filterbank (.fil) file via blimpy.
+
+    `values` is optional canonical data [time, ascending frequency]; it sets both dimensions.
+    """
+    if values is not None:
+        n_ints, nchans = values.shape
     header: dict[str, Any] = {
         "fch1": fch1,
         "foff": foff,
@@ -43,6 +49,8 @@ def create_synthetic_filterbank(
         header["src_dej"] = Angle(dec_str)
 
     data = np.ones((n_ints, 1, nchans), dtype=np.float32)
+    if values is not None:
+        data[:, 0, :] = values[:, ::-1] if foff < 0 else values
     wf = Waterfall(header_dict=header, data_array=data)
     wf.write_to_fil(str(file_path))
     return file_path

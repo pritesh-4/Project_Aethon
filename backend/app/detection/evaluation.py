@@ -176,18 +176,13 @@ class DetectionBenchmarkEvaluator:
             else:
                 # Configure active detector
                 run_cfg = cfg.model_copy(deep=True)
-                if detector_name == "statistical_baseline":
-                    run_cfg.baseline.enabled = True
-                    run_cfg.isolation_forest.enabled = False
-                    run_cfg.real_radio_autoencoder.enabled = False
-                elif detector_name == "isolation_forest":
-                    run_cfg.baseline.enabled = False
-                    run_cfg.isolation_forest.enabled = True
-                    run_cfg.real_radio_autoencoder.enabled = False
-                elif detector_name == "real_radio_autoencoder":
-                    run_cfg.baseline.enabled = False
-                    run_cfg.isolation_forest.enabled = False
-                    run_cfg.real_radio_autoencoder.enabled = True
+                if detector_name != "default_pipeline":
+                    run_cfg.baseline.enabled = detector_name == "statistical_baseline"
+                    run_cfg.isolation_forest.enabled = detector_name == "isolation_forest"
+                    run_cfg.drift_integration.enabled = detector_name == "drift_integration"
+                    run_cfg.real_radio_autoencoder.enabled = (
+                        detector_name == "real_radio_autoencoder"
+                    )
 
                 det_result = self.service.analyze_array(
                     values=sample.values,

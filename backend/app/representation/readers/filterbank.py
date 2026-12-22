@@ -1,6 +1,5 @@
 """SIGPROC Filterbank (.fil) bounded slice reader implementation."""
 
-import gc
 from pathlib import Path
 from typing import Any
 
@@ -145,4 +144,3 @@ class FilterbankSliceReader(BaseSliceReader):
                     except Exception:
                         pass
                 del mm
-                gc.collect()

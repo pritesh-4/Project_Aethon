@@ -3,6 +3,7 @@
 import uuid
 from typing import Any
 
+from app.analysis.rfi_rules import RFIEvaluationResult
 from app.analysis.schemas import AnalysisResult
 from app.candidates.schemas import EvidenceItem, EvidenceType
 from app.detection.schemas import AnomalousRegion
@@ -72,13 +73,53 @@ def create_detection_evidence(
             )
         )
 
+    # 3. Drift integration evidence
+    if detection.drift_integration_evidence is not None:
+        die = detection.drift_integration_evidence
+        items.append(
+            EvidenceItem(
+                evidence_id=f"ev_det_track_{uuid.uuid4().hex[:8]}",
+                evidence_type=EvidenceType.DETECTION,
+                source_observation_id=observation_id,
+                producing_module="detection",
+                run_id=analysis_run_id,
+                method_and_version="drift_integration_v1",
+                scores_or_parameters={
+                    "anomaly_score": die.anomaly_score,
+                    "threshold_used": die.threshold_used,
+                    "is_anomalous": die.is_anomalous,
+                    "track": die.parameters,
+                },
+                is_supportive=die.is_anomalous,
+                quality_or_limitations=die.decision_rationale,
+            )
+        )
+
     return items
+
+
+def create_rfi_rule_evidence(
+    evaluation: RFIEvaluationResult, observation_id: str, run_id: str | None = None
+) -> EvidenceItem:
+    """Record which terrestrial interference rules the signal matched."""
+    return EvidenceItem(
+        evidence_id=f"ev_rfi_{uuid.uuid4().hex[:8]}",
+        evidence_type=EvidenceType.RFI_RULE,
+        source_observation_id=observation_id,
+        producing_module="analysis",
+        run_id=run_id,
+        method_and_version="terrestrial_rfi_rules_v1",
+        scores_or_parameters=evaluation.model_dump(),
+        is_supportive=not evaluation.is_flagged_as_rfi,
+        quality_or_limitations=" ".join(evaluation.explanations),
+    )
 
 
 def create_quality_evidence(
     rfi_report: RfiAssessmentReport,
     observation_id: str,
     target_region: dict[str, Any] | None = None,
+    run_id: str | None = None,
 ) -> EvidenceItem:
     """Create data quality and contamination evidence from Phase 4 RFI assessment."""
     is_clean = rfi_report.flagged_fraction < 0.20
@@ -89,7 +130,7 @@ def create_quality_evidence(
         evidence_type=EvidenceType.QUALITY,
         source_observation_id=observation_id,
         producing_module="processing",
-        run_id=None,
+        run_id=run_id,
         method_and_version="statistical_quality_v1",
         scores_or_parameters={
             "flagged_fraction": rfi_report.flagged_fraction,
@@ -111,10 +152,12 @@ def create_quality_evidence(
 def create_analysis_evidence(
     analysis_res: AnalysisResult,
     observation_id: str,
+    run_id: str | None = None,
 ) -> list[EvidenceItem]:
     """Convert Phase 6 Doppler drift, temporal, and recurrence results into EvidenceItems."""
     items: list[EvidenceItem] = []
-    run_id = analysis_res.analysis_run_id
+    run_id = run_id or analysis_res.analysis_run_id
+    track = analysis_res.track
 
     # 1. Drift estimate evidence
     drift = analysis_res.drift_estimate
@@ -130,14 +173,17 @@ def create_analysis_evidence(
             scores_or_parameters={
                 "drift_rate_hz_per_s": drift.drift_rate_hz_per_s,
                 "drift_rate_index_slope": drift.drift_rate_index_slope,
+                "reference_frequency_hz": drift.reference_frequency_hz,
                 "uncertainty_hz_per_s": drift.uncertainty_hz_per_s,
                 "r_squared": drift.r_squared,
                 "sample_count": drift.sample_count,
                 "is_physical": drift.is_physical,
+                "integrated_snr": track.integrated_snr if track else None,
+                "track_persistence": track.temporal_persistence if track else None,
             },
             time_frequency_bounds=analysis_res.target_region,
             is_supportive=has_physical_fit
-            and (drift.r_squared is not None and drift.r_squared > 0.8),
+            and (track is not None or (drift.r_squared or 0.0) > 0.8),
             quality_or_limitations=drift.quality_warning or "Valid physical regression fit",
         )
     )

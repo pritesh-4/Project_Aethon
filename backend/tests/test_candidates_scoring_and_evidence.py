@@ -15,7 +15,7 @@ from app.candidates.evidence import (
     create_detection_evidence,
     create_quality_evidence,
 )
-from app.candidates.schemas import EvidenceType, PriorityBand
+from app.candidates.schemas import EvidenceItem, EvidenceType, PriorityBand
 from app.candidates.scoring import (
     assess_candidate_evidence,
 )
@@ -228,3 +228,45 @@ def test_assess_candidate_uncorroborated_noise_anomaly_capped_at_low() -> None:
     assert assessment.priority_band == PriorityBand.LOW
     assert any("uncorroborated anomaly screen" in w.lower() for w in assessment.warnings)
     assert any("without corroborating" in r.lower() for r in assessment.disposition_rationale)
+
+
+def _drift_evidence(rate: float, uncertainty: float, run_id: str = "run_1") -> EvidenceItem:
+    return EvidenceItem(
+        evidence_id=f"ev_{run_id}_{rate}",
+        evidence_type=EvidenceType.DRIFT,
+        source_observation_id="obs",
+        producing_module="analysis",
+        run_id=run_id,
+        method_and_version="linear_regression_v1",
+        scores_or_parameters={
+            "drift_rate_hz_per_s": rate,
+            "uncertainty_hz_per_s": uncertainty,
+            "r_squared": 1.0,
+            "is_physical": True,
+            "reference_frequency_hz": 1.4e9,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("rate", "uncertainty", "earns_points"),
+    [
+        (0.4, 0.01, True),
+        (0.0, 0.0, False),  # a perfectly straight stationary line is not Doppler motion
+        (0.01, 0.05, False),  # zero within its error
+        (4.5e7, 1e5, False),  # dispersed pulsar pulse, far too fast for orbital motion
+    ],
+)
+def test_only_plausible_measured_drift_earns_points(
+    rate: float, uncertainty: float, earns_points: bool
+) -> None:
+    result = assess_candidate_evidence("cand", [_drift_evidence(rate, uncertainty)])
+    assert (result.component_contributions["doppler_drift"] > 0) is earns_points
+
+
+def test_newer_run_replaces_older_evidence() -> None:
+    """Regression: the first drift measurement won forever, even after a re-run."""
+    old, new = _drift_evidence(0.4, 0.4, "run_1"), _drift_evidence(0.4, 0.004, "run_2")
+    result = assess_candidate_evidence("cand", [old, new])
+    assert result.contributing_evidence_ids == [new.evidence_id]
+    assert result.component_contributions["doppler_drift"] == pytest.approx(24.75)

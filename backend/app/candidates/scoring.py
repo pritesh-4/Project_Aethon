@@ -11,6 +11,9 @@ from app.candidates.schemas import (
     PriorityBand,
 )
 
+# Extreme exoplanet orbits reach about 2e-7 per second (Sheikh et al. 2019); allow 50 times that
+MAX_FRACTIONAL_DRIFT_PER_S: float = 1e-5
+
 
 class CandidateScoringConfig(BaseModel):
     """Configurable weights and thresholds for candidate priority assessment."""
@@ -18,7 +21,7 @@ class CandidateScoringConfig(BaseModel):
     policy_name: str = Field(
         default="aethon_triage_heuristic", description="Name of scoring policy"
     )
-    policy_version: str = Field(default="1.0.0", description="Semantic policy version string")
+    policy_version: str = Field(default="1.1.0", description="Semantic policy version string")
 
     weight_anomaly: float = Field(default=35.0, ge=0.0, le=100.0)
     weight_drift: float = Field(default=25.0, ge=0.0, le=100.0)
@@ -30,6 +33,24 @@ class CandidateScoringConfig(BaseModel):
     threshold_exceptional: float = Field(default=80.0, ge=0.0, le=100.0)
     threshold_high: float = Field(default=60.0, ge=0.0, le=100.0)
     threshold_moderate: float = Field(default=35.0, ge=0.0, le=100.0)
+
+
+def _latest_evidence(items: list[EvidenceItem]) -> list[EvidenceItem]:
+    """Drop evidence that a newer analysis run of the same observation has replaced."""
+    latest_run: dict[tuple[str, str, str], str] = {}
+    for ev in items:
+        if ev.run_id:
+            latest_run[(ev.evidence_type, ev.method_and_version, ev.source_observation_id)] = (
+                ev.run_id
+            )
+    return [
+        ev
+        for ev in items
+        if latest_run.get(
+            (ev.evidence_type, ev.method_and_version, ev.source_observation_id), ev.run_id
+        )
+        == ev.run_id
+    ]
 
 
 def assess_candidate_evidence(
@@ -63,13 +84,14 @@ def assess_candidate_evidence(
 
     # Partition evidence by type
     ev_by_type: dict[EvidenceType, list[EvidenceItem]] = {t: [] for t in EvidenceType}
-    for ev in evidence_items:
+    for ev in _latest_evidence(evidence_items):
         ev_by_type[ev.evidence_type].append(ev)
 
     # 1. Anomaly Evidence (weight_anomaly, default 35 pts)
     det_evs = ev_by_type[EvidenceType.DETECTION]
     base_scores: list[float] = []
     if_scores: list[float] = []
+    track_scores: list[float] = []
 
     for dev in det_evs:
         contributing_ids.append(dev.evidence_id)
@@ -79,9 +101,14 @@ def assess_candidate_evidence(
             norm_sc = min(1.0, max(0.0, sc / 6.0))
             base_scores.append(norm_sc)
         elif dev.method_and_version.startswith("isolation_forest"):
-            # Inverted decision function score in range [0, 1.0]
-            norm_sc = min(1.0, max(0.0, sc))
+            # Inverted decision function; scikit-learn bounds it at 0.5
+            norm_sc = min(1.0, max(0.0, sc / 0.5))
             if_scores.append(norm_sc)
+        elif dev.method_and_version.startswith("drift_integration"):
+            # Full marks at twice the calibrated false-alarm threshold
+            limit = float(dev.scores_or_parameters.get("threshold_used") or 0.0)
+            if limit > 0.0:
+                track_scores.append(min(1.0, max(0.0, sc / (2.0 * limit))))
 
     detector_disagreement = False
     if base_scores and if_scores:
@@ -102,7 +129,10 @@ def assess_candidate_evidence(
         missing_evidence.append("statistical_baseline_detection")
     else:
         anomaly_factor = 0.0
-        missing_evidence.append("detection_scores")
+        if not track_scores:
+            missing_evidence.append("detection_scores")
+    # A faint drifting tone barely moves the window detectors, so its track speaks for itself
+    anomaly_factor = max([anomaly_factor, *track_scores])
 
     anomaly_pts = round(anomaly_factor * cfg.weight_anomaly, 2)
     component_contributions["anomaly_evidence"] = anomaly_pts
@@ -110,7 +140,7 @@ def assess_candidate_evidence(
     # 2. Doppler Drift & Coherence (weight_drift, default 25 pts)
     drift_evs = ev_by_type[EvidenceType.DRIFT]
     if drift_evs:
-        best_drift = drift_evs[0]
+        best_drift = drift_evs[-1]
         contributing_ids.append(best_drift.evidence_id)
         params = best_drift.scores_or_parameters
 
@@ -120,14 +150,25 @@ def assess_candidate_evidence(
         is_phys = params.get("is_physical", False)
 
         if is_phys and r_sq is not None and rate is not None:
-            # Goodness of fit * uncertainty penalty
-            unc_penalty = 1.0
-            if unc is not None and abs(float(rate)) > 1e-6:
-                rel_unc = abs(float(unc)) / abs(float(rate))
-                unc_penalty = max(0.0, 1.0 - min(1.0, rel_unc))
+            # Goodness of fit * uncertainty penalty. A rate of zero within its error is not
+            # Doppler motion, however straight the line, so it earns nothing here.
+            rel_unc = abs(float(unc or 0.0)) / max(1e-6, abs(float(rate)))
+            unc_penalty = max(0.0, 1.0 - rel_unc) if abs(float(rate)) > 1e-6 else 0.0
+            freq = params.get("reference_frequency_hz")
+            if freq and abs(float(rate)) / float(freq) > MAX_FRACTIONAL_DRIFT_PER_S:
+                unc_penalty = 0.0
+                warnings.append(
+                    f"Drift of {float(rate):.3g} Hz/s is too fast for orbital or rotational "
+                    "motion; a dispersed pulse or a swept transmitter is more likely."
+                )
+            elif unc_penalty == 0.0:
+                warnings.append(
+                    "No measurable Doppler drift; common for transmitters fixed to the ground."
+                )
 
-            coherence = max(0.0, float(r_sq)) * unc_penalty
-            drift_pts = round(coherence * cfg.weight_drift, 2)
+            # R^2 is poor for faint signals even on a perfect line; the track is not
+            coherence = max(0.0, float(r_sq), float(params.get("track_persistence") or 0.0))
+            drift_pts = round(coherence * unc_penalty * cfg.weight_drift, 2)
         else:
             # Index slope only or poor fit
             drift_pts = round(0.20 * cfg.weight_drift, 2)
@@ -141,7 +182,7 @@ def assess_candidate_evidence(
     # 3. Temporal Persistence & Duration (weight_temporal, default 20 pts)
     temp_evs = ev_by_type[EvidenceType.TEMPORAL]
     if temp_evs:
-        best_temp = temp_evs[0]
+        best_temp = temp_evs[-1]
         contributing_ids.append(best_temp.evidence_id)
         t_params = best_temp.scores_or_parameters
 
@@ -158,7 +199,7 @@ def assess_candidate_evidence(
     # 4. Data Quality & RFI Cleanliness (weight_quality, default 20 pts)
     qual_evs = ev_by_type[EvidenceType.QUALITY]
     if qual_evs:
-        best_qual = qual_evs[0]
+        best_qual = qual_evs[-1]
         contributing_ids.append(best_qual.evidence_id)
         q_params = best_qual.scores_or_parameters
 

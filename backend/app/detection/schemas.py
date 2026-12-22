@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.detection.config import DetectionPipelineConfig
+from app.processing.dedoppler import DriftTrack
 
 SCIENTIFIC_DETECTION_DISCLAIMER: str = (
     "An anomaly score describes how unusual a region appears relative to the evaluated reference "
@@ -43,7 +44,7 @@ class AnalysisWindow(BaseModel):
 class DetectionEvidence(BaseModel):
     """Explainable evidence record emitted by a specific detector for an evaluated window."""
 
-    detector_name: str = Field(..., description="'statistical_baseline' or 'isolation_forest'")
+    detector_name: str = Field(..., description="Name of the detector that produced this")
     anomaly_score: float = Field(..., description="Continuous score; higher is more anomalous")
     threshold_used: float = Field(..., description="Numerical cutoff used for binary decision")
     is_anomalous: bool = Field(..., description="True if anomaly_score >= threshold_used")
@@ -75,6 +76,9 @@ class AnomalousRegion(BaseModel):
     )
     autoencoder_evidence: DetectionEvidence | None = Field(
         default=None, description="Real-radio autoencoder evidence if enabled"
+    )
+    drift_integration_evidence: DetectionEvidence | None = Field(
+        default=None, description="Evidence that a significant drift track crosses this window"
     )
     is_anomalous: bool = Field(
         default=True, description="True if flagged by any active detector in pipeline"
@@ -112,6 +116,10 @@ class DetectionResult(BaseModel):
     total_windows_evaluated: int = Field(..., description="Total analysis windows evaluated")
     anomalous_regions: list[AnomalousRegion] = Field(
         default_factory=list, description="List of detected anomalous windows"
+    )
+    tracks: list[DriftTrack] = Field(
+        default_factory=list,
+        description="Narrowband tracks found by drift integration, strongest first",
     )
     merged_regions: list[MergedRegion] | None = Field(
         default=None, description="Optional merged regions if merging was configured"

@@ -15,13 +15,45 @@ from app.analysis.recurrence import compare_observation_events
 from app.analysis.schemas import (
     SCIENTIFIC_DOPPLER_DISCLAIMER,
     AnalysisResult,
+    DriftFitResult,
     RecurrenceComparisonRecord,
 )
 from app.analysis.temporal import characterize_temporal_behavior
 from app.analysis.trajectory import extract_frequency_trajectory
+from app.processing.dedoppler import DriftIntegrationConfig, DriftTrack, find_drift_tracks
 from app.processing.models import QualityMask
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 from app.representation.models import CanonicalSlice
+
+
+def _drift_from_track(
+    track: DriftTrack,
+    time_axis: TimeAxisModel,
+    frequency_axis: FrequencyAxisModel,
+    fit: DriftFitResult,
+) -> DriftFitResult:
+    """Use the drift search itself when single rows are too faint for a regression."""
+    dt = time_axis.sampling_interval_seconds
+    df = frequency_axis.channel_spacing_hz
+    if dt is None or df is None:
+        return fit
+    span_s = (track.time_stop - track.time_start - 1) * dt
+    return fit.model_copy(
+        update={
+            "drift_rate_hz_per_s": round(track.drift_channels * abs(df) / span_s, 6),
+            "drift_rate_index_slope": round(
+                track.drift_channels / (track.time_stop - track.time_start - 1), 6
+            ),
+            "reference_frequency_hz": frequency_axis.compute_channel_center_hz(track.start_channel),
+            "reference_time_s": round(track.time_start * dt, 6),
+            "uncertainty_hz_per_s": round(0.5 * abs(df) / span_s, 6),
+            "is_physical": True,
+            "quality_warning": (
+                "Signal is too faint in single time steps for a regression; the rate comes from "
+                "drift integration and its uncertainty is half a search step."
+            ),
+        }
+    )
 
 
 class AnalysisService:
@@ -40,6 +72,7 @@ class AnalysisService:
         config: AnalysisPipelineConfig | None = None,
         target_region: dict[str, Any] | None = None,
         historical_events: list[dict[str, Any]] | None = None,
+        track: DriftTrack | None = None,
     ) -> AnalysisResult:
         """Run complete temporal, trajectory, and linear drift pipeline on an observation region.
 
@@ -52,6 +85,7 @@ class AnalysisService:
             config: Pipeline configuration.
             target_region: Optional metadata describing region bounds (e.g. from Phase 5 detection).
             historical_events: Optional list of past event records for recurrence comparison.
+            track: Drift track to measure; if None, the strongest one in `values` is searched for.
 
         Returns:
             AnalysisResult: Structured measurements, uncertainty estimates, and provenance.
@@ -80,6 +114,20 @@ class AnalysisService:
         t_offset = int(target_region.get("time_start", 0)) if target_region else 0
         f_offset = int(target_region.get("freq_start", 0)) if target_region else 0
 
+        if track is None:
+            track = next(
+                iter(
+                    find_drift_tracks(
+                        values,
+                        mask=quality_mask.primary_mask,
+                        config=DriftIntegrationConfig(max_tracks=1),
+                        time_offset=t_offset,
+                        frequency_offset=f_offset,
+                    )
+                ),
+                None,
+            )
+
         trajectory = extract_frequency_trajectory(
             values=values,
             quality_mask=quality_mask,
@@ -88,6 +136,7 @@ class AnalysisService:
             config=cfg.trajectory,
             time_offset_index=t_offset,
             frequency_offset_index=f_offset,
+            track=track,
         )
 
         # 2. Linear drift estimation
@@ -95,6 +144,8 @@ class AnalysisService:
             trajectory=trajectory,
             config=cfg.drift_estimation,
         )
+        if track is not None and drift_estimate.sample_count < cfg.drift_estimation.min_points:
+            drift_estimate = _drift_from_track(track, time_axis, frequency_axis, drift_estimate)
 
         # 3. Optional drift search
         drift_search_result = None
@@ -132,6 +183,7 @@ class AnalysisService:
             time_axis=time_axis,
             quality_mask=quality_mask,
             config=cfg.temporal,
+            track=track,
         )
 
         # 6. Recurrence comparisons if historical events provided
@@ -167,6 +219,7 @@ class AnalysisService:
             observation_id=observation_id,
             analysis_run_id=analysis_run_id,
             target_region=target_region,
+            track=track,
             trajectory=trajectory,
             drift_estimate=drift_estimate,
             drift_search=drift_search_result,
@@ -184,6 +237,7 @@ class AnalysisService:
         quality_mask: QualityMask | None = None,
         config: AnalysisPipelineConfig | None = None,
         historical_events: list[dict[str, Any]] | None = None,
+        track: DriftTrack | None = None,
     ) -> AnalysisResult:
         """Analyze a Phase 2 CanonicalSlice object."""
         target_region = {
@@ -201,4 +255,5 @@ class AnalysisService:
             config=config,
             target_region=target_region,
             historical_events=historical_events,
+            track=track,
         )

@@ -4,6 +4,7 @@ import numpy as np
 
 from app.analysis.config import TemporalConfig
 from app.analysis.schemas import FrequencyTrajectory, TemporalCharacterization
+from app.processing.dedoppler import DriftTrack
 from app.processing.models import QualityMask
 from app.processing.statistics import compute_mad
 from app.representation.axes import TimeAxisModel
@@ -17,6 +18,7 @@ def characterize_temporal_behavior(
     time_axis: TimeAxisModel | None = None,
     quality_mask: QualityMask | None = None,
     config: TemporalConfig | None = None,
+    track: DriftTrack | None = None,
 ) -> TemporalCharacterization:
     """Measure temporal continuity, observed duration, persistence, and gap distributions.
 
@@ -26,6 +28,8 @@ def characterize_temporal_behavior(
         time_axis: Optional TimeAxisModel providing time step in seconds.
         quality_mask: Optional QualityMask aligned with values.
         config: TemporalConfig specifying persistence threshold.
+        track: Optional drift track. Persistence is then measured along the signal; without it,
+            only whole-band power is available, which a narrowband signal barely changes.
 
     Returns:
         TemporalCharacterization: Quantified temporal profile and metrics.
@@ -104,7 +108,7 @@ def characterize_temporal_behavior(
     elevated_count = np.count_nonzero(
         time_power > (med_power + cfg.persistence_threshold_sigma * sigma_power)
     )
-    persistence = float(elevated_count / n_t) if n_t > 0 else 0.0
+    persistence = track.temporal_persistence if track else float(elevated_count / n_t)
     variability = float(mad_power / max(1e-12, abs(med_power)))
     peak_profile_snr = float(max(0.0, (np.max(time_power) - med_power) / sigma_power))
 

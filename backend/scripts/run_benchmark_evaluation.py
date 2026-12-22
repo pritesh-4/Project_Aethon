@@ -327,7 +327,13 @@ def main() -> None:
     print("\n[3/5] Evaluating anomaly detection models on held-out samples...")
     detector_evaluator = DetectionBenchmarkEvaluator(min_overlap_iou=0.01)
 
-    detectors = ["trivial_control", "statistical_baseline", "isolation_forest"]
+    detectors = [
+        "trivial_control",
+        "statistical_baseline",
+        "isolation_forest",
+        "drift_integration",
+        "default_pipeline",
+    ]
     ae_ckpt = (
         backend_root / "data" / "real_radio_training" / "model" / "real_radio_anomaly_checkpoint.pt"
     )
@@ -383,6 +389,12 @@ def main() -> None:
         ].metrics.noise_false_positive_rate,
         "noise_false_alarm_rate_baseline": detector_reports[
             "statistical_baseline"
+        ].metrics.noise_false_positive_rate,
+        "default_pipeline_target_recall": detector_reports[
+            "default_pipeline"
+        ].metrics.target_recall,
+        "noise_false_alarm_rate_default_pipeline": detector_reports[
+            "default_pipeline"
         ].metrics.noise_false_positive_rate,
         "drift_mean_abs_error_hz_s": drift_res["mean_absolute_drift_error_hz_per_s"],
         "target_signal_retention_rate": proc_res["target_signal_retention_rate"],

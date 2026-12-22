@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.analysis.config import AnalysisPipelineConfig
+from app.processing.dedoppler import DriftTrack
 
 SCIENTIFIC_DOPPLER_DISCLAIMER: str = (
     "A measured apparent frequency drift rate describes the observed rate of change of frequency "
@@ -203,6 +204,10 @@ class AnalysisResult(BaseModel):
     analysis_run_id: str = Field(..., description="Unique UUID for this analysis execution run")
     target_region: dict[str, Any] | None = Field(
         default=None, description="Bounds of analyzed region (time/freq indices and coordinates)"
+    )
+    track: DriftTrack | None = Field(
+        default=None,
+        description="Significant drift track being measured; None if nothing rose above the noise",
     )
     trajectory: FrequencyTrajectory = Field(..., description="Extracted frequency ridge trajectory")
     drift_estimate: DriftFitResult = Field(

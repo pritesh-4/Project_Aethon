@@ -12,9 +12,11 @@ from app.detection.exceptions import InvalidModelArtifactError, ModelNotFittedEr
 from app.detection.features import (
     FEATURE_NAMES,
     FEATURE_SCHEMA_VERSION,
+    NORMAL_CONSISTENCY_FACTOR,
     feature_dict_to_array,
 )
 from app.detection.schemas import DetectionEvidence
+from app.processing.statistics import compute_mad
 
 MODEL_ARTIFACT_MAGIC = "AETHON_ISOLATION_FOREST_V1"
 
@@ -28,8 +30,10 @@ class IsolationForestDetector:
         To maintain our transparent public convention, this detector inverts the score:
             anomaly_score = - decision_function(X)
         Higher scores strictly indicate greater anomaly.
-        Under default contamination calibration, the decision boundary is threshold = 0.0,
-        where anomaly_score >= 0.0 corresponds to an outlier flag.
+        By default the threshold is a robust outlier cut on the reference scores
+        (median + threshold_sigma * MAD sigma), so clean data yields few or no flags.
+        Setting `contamination` instead always flags that share of the reference set,
+        with the decision boundary at 0.0.
     """
 
     def __init__(self, config: IsolationForestConfig | None = None) -> None:
@@ -97,7 +101,9 @@ class IsolationForestDetector:
         self.model = IsolationForest(
             n_estimators=self.config.n_estimators,
             max_samples=self.config.max_samples,
-            contamination=self.config.contamination,
+            contamination="auto"
+            if self.config.contamination is None
+            else self.config.contamination,
             random_state=self.config.random_state,
             n_jobs=1,  # deterministic single-thread execution
         )
@@ -105,6 +111,7 @@ class IsolationForestDetector:
         self.is_fitted = True
 
         # Determine threshold
+        self.calibrated_threshold = 0.0
         if self.config.score_percentile_threshold is not None:
             # Empirical percentile calibration on reference set
             ref_raw = self.model.decision_function(X_trans)
@@ -112,9 +119,11 @@ class IsolationForestDetector:
             self.calibrated_threshold = float(
                 np.percentile(ref_scores, self.config.score_percentile_threshold)
             )
-        else:
-            # Default scikit-learn decision_function boundary in inverted space is 0.0
-            self.calibrated_threshold = 0.0
+        elif self.config.contamination is None:
+            ref_scores = -self.model.decision_function(X_trans)
+            med = float(np.median(ref_scores))
+            sigma = compute_mad(ref_scores, median=med) * NORMAL_CONSISTENCY_FACTOR
+            self.calibrated_threshold = med + self.config.threshold_sigma * max(sigma, 1e-3)
 
         return self
 
@@ -142,45 +151,40 @@ class IsolationForestDetector:
             return []
 
         mat = np.array([feature_dict_to_array(f) for f in features_list], dtype=np.float64)
-        X_trans = self._transform_features(mat, fit=False)
+        return [self.build_evidence(score) for score in self.score_matrix(mat)]
 
-        # Invert score so higher strictly indicates more anomalous
-        raw_decision = self.model.decision_function(X_trans)
-        anomaly_scores = -raw_decision
+    def score_matrix(self, mat: np.ndarray) -> np.ndarray:
+        """Return inverted decision scores (n,); higher strictly indicates more anomalous."""
+        if self.model is None:
+            raise ModelNotFittedError("IsolationForestDetector must be fitted before scoring.")
+        return np.asarray(-self.model.decision_function(self._transform_features(mat)))
 
-        results: list[DetectionEvidence] = []
+    def build_evidence(self, score: float) -> DetectionEvidence:
+        """Explain one anomaly score."""
+        score_val = float(score)
         threshold = self.calibrated_threshold
-
-        for idx, score in enumerate(anomaly_scores):
-            score_val = float(score)
-            is_anomalous = score_val >= threshold
-
-            rationale = (
+        is_anomalous = score_val >= threshold
+        return DetectionEvidence(
+            detector_name="isolation_forest",
+            anomaly_score=round(score_val, 6),
+            threshold_used=round(threshold, 6),
+            is_anomalous=is_anomalous,
+            score_semantics="higher_indicates_more_anomalous",
+            decision_rationale=(
                 f"Inverted decision score {score_val:.4f} "
-                f"{'>=' if is_anomalous else '<'} threshold {threshold:.4f} "
-                f"(contamination={self.config.contamination})"
-            )
-
-            evidence = DetectionEvidence(
-                detector_name="isolation_forest",
-                anomaly_score=round(score_val, 6),
-                threshold_used=round(threshold, 6),
-                is_anomalous=is_anomalous,
-                score_semantics="higher_indicates_more_anomalous",
-                decision_rationale=rationale,
-                parameters={
-                    "n_estimators": self.config.n_estimators,
-                    "contamination": self.config.contamination,
-                    "random_state": self.config.random_state,
-                    "standardize_features": self.config.standardize_features,
-                    "raw_decision_score": round(float(raw_decision[idx]), 6),
-                    "reference_sample_count": self.reference_sample_count,
-                    "sklearn_version": sklearn.__version__,
-                },
-            )
-            results.append(evidence)
-
-        return results
+                f"{'>=' if is_anomalous else '<'} threshold {threshold:.4f}"
+            ),
+            parameters={
+                "n_estimators": self.config.n_estimators,
+                "contamination": self.config.contamination,
+                "threshold_sigma": self.config.threshold_sigma,
+                "random_state": self.config.random_state,
+                "standardize_features": self.config.standardize_features,
+                "raw_decision_score": round(-score_val, 6),
+                "reference_sample_count": self.reference_sample_count,
+                "sklearn_version": sklearn.__version__,
+            },
+        )
 
     def fit_and_score(
         self,

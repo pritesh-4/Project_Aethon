@@ -57,8 +57,12 @@ def merge_anomalous_windows(
         for ar in anomalous_regions
     ]
 
-    for i in range(n):
-        for j in range(i + 1, n):
+    # Sweep in frequency order: once a window starts above boxes[i], no later one can touch it
+    order = sorted(range(n), key=lambda k: boxes[k][2])
+    for pos, i in enumerate(order):
+        for j in order[pos + 1 :]:
+            if boxes[j][2] > boxes[i][3]:
+                break
             if do_windows_overlap_or_touch(boxes[i], boxes[j]):
                 adj[i].append(j)
                 adj[j].append(i)

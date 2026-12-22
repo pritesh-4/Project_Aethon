@@ -239,3 +239,15 @@ def test_candidate_scoring_integration_with_cadence_and_rfi_downgrade() -> None:
     assert rfi_assess.component_contributions["cadence_multiplier"] == 0.15
     assert any("Cadence verification failure" in w for w in rfi_assess.warnings)
     assert any("Cadence failure" in exp for exp in rfi_assess.disposition_rationale)
+
+
+def test_close_unrelated_carriers_are_not_a_comb() -> None:
+    """Regression: a fixed 50 Hz tolerance matched any carriers closer than 100 Hz."""
+    f0 = 8.4213e9
+    irregular = [f0 + 60.0, f0 + 87.0, f0 + 143.0]
+    regular = [f0 + 60.0, f0 + 120.0, f0 + 180.0]
+    ids = [
+        evaluate_terrestrial_rfi_rules("c", f0, 0.3, None, None, others).matched_rule_ids
+        for others in (irregular, regular)
+    ]
+    assert ids == [[], ["RULE_HARMONIC_COMB"]]
