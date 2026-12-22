@@ -279,7 +279,7 @@ def main() -> None:
     parser.add_argument(
         "--output-report",
         type=Path,
-        default=backend_root / "reports" / "benchmark_evaluation_report.json",
+        default=backend_root.parent / "reports" / "benchmark_evaluation_report.json",
         help="Path to write the machine-readable JSON evaluation report",
     )
     parser.add_argument(

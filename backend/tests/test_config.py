@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -28,6 +29,16 @@ def test_production_environment_flag() -> None:
 
     dev_cfg = Settings(environment="development")
     assert dev_cfg.is_production is False
+
+
+def test_relative_storage_paths_are_anchored_to_backend(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The folder the server is launched from must not change which database is used."""
+    monkeypatch.chdir(tmp_path)
+    cfg = Settings(db_path="data/aethon.db", data_dir=str(tmp_path / "abs"))
+    assert Path(cfg.db_path) == Path(__file__).resolve().parents[1] / "data" / "aethon.db"
+    assert Path(cfg.data_dir) == (tmp_path / "abs").resolve()
 
 
 def test_invalid_log_level_rejected() -> None:

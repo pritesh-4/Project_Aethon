@@ -180,19 +180,10 @@ class DetectionService:
             if cfg.real_radio_autoencoder.checkpoint_path:
                 ckpt_p = Path(cfg.real_radio_autoencoder.checkpoint_path)
             else:
-                ckpt_p = Path(
-                    "backend/data/real_radio_training/model/real_radio_anomaly_checkpoint.pt"
+                ckpt_p = (
+                    Path(__file__).resolve().parents[2]
+                    / "data/real_radio_training/model/real_radio_anomaly_checkpoint.pt"
                 )
-                if not ckpt_p.exists():
-                    alt_p = (
-                        Path(__file__).resolve().parent.parent.parent
-                        / "data"
-                        / "real_radio_training"
-                        / "model"
-                        / "real_radio_anomaly_checkpoint.pt"
-                    )
-                    if alt_p.exists():
-                        ckpt_p = alt_p
 
             if ckpt_p.exists():
                 try:

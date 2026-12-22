@@ -25,8 +25,7 @@ from typing import Any
 
 # Resolve repository paths regardless of invocation CWD
 _SCRIPT_DIR = Path(__file__).resolve().parent
-_REPO_ROOT = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "scripts" else _SCRIPT_DIR
-_BACKEND_DIR = _REPO_ROOT / "backend"
+_BACKEND_DIR = _SCRIPT_DIR.parent
 
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
@@ -34,20 +33,21 @@ if str(_BACKEND_DIR) not in sys.path:
 # Dependency availability check
 try:
     import numpy as np
+    from blimpy import Waterfall
+    from starlette.datastructures import UploadFile
+
     from app.candidates.repository import CandidateRepository
     from app.core.config import Settings
     from app.ingestion.adapters.filterbank import FilterbankAdapter
     from app.ingestion.service import IngestionService
     from app.storage.repository import ObservationRepository
-    from blimpy import Waterfall
-    from starlette.datastructures import UploadFile
 except ImportError as err:
     print(
         f"ERROR: Missing required backend dependency: {err}\n"
         f"Please run this script using the AETHON backend virtual environment, for example:\n"
-        f"  backend\\.venv\\Scripts\\python.exe scripts/seed_dev_data.py\n"
+        f"  backend\\.venv\\Scripts\\python.exe backend/scripts/seed_dev_data.py\n"
         f"or:\n"
-        f"  source backend/.venv/bin/activate && python scripts/seed_dev_data.py",
+        f"  source backend/.venv/bin/activate && python backend/scripts/seed_dev_data.py",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -170,7 +170,7 @@ def seed_development_data(
             f"  {db_path} ({db_path.stat().st_size} bytes)\n"
             f"The seeder refuses to overwrite or alter an existing database.\n"
             f"To seed a clean environment, specify an isolated directory using:\n"
-            f"  python scripts/seed_dev_data.py --data-dir <path_to_clean_directory>"
+            f"  python backend/scripts/seed_dev_data.py --data-dir <path_to_clean_directory>"
         )
 
     # Safety Guard 2: Refuse to overwrite non-empty observations directory
@@ -182,7 +182,7 @@ def seed_development_data(
                 f"  {obs_dir}\n"
                 f"The seeder refuses to overwrite or inject into a non-empty observations directory.\n"
                 f"To seed a clean environment, specify an isolated directory using:\n"
-                f"  python scripts/seed_dev_data.py --data-dir <path_to_clean_directory>"
+                f"  python backend/scripts/seed_dev_data.py --data-dir <path_to_clean_directory>"
             )
 
     # Initialize destination directories
@@ -195,9 +195,7 @@ def seed_development_data(
 
     try:
         # Step 1: Generate format-valid synthetic filterbank observation in staging
-        print(
-            "\n[Step 1/4] Generating format-valid synthetic filterbank observation..."
-        )
+        print("\n[Step 1/4] Generating format-valid synthetic filterbank observation...")
         gen_meta = generate_synthetic_filterbank(staged_file, seed=seed)
         created_artifacts.append(staged_file)
         staged_size = staged_file.stat().st_size
@@ -214,9 +212,7 @@ def seed_development_data(
         )
 
         # Step 2: Ingest via production application services
-        print(
-            "\n[Step 2/4] Ingesting observation via production application services..."
-        )
+        print("\n[Step 2/4] Ingesting observation via production application services...")
         settings = Settings(
             environment="development",
             debug=True,
@@ -237,7 +233,7 @@ def seed_development_data(
         ingestion_service = IngestionService(settings=settings, repository=obs_repo)
 
         async def _execute_ingestion():
-            with open(staged_file, "rb") as f_stream:  # noqa: ASYNC230
+            with open(staged_file, "rb") as f_stream:
                 upload = UploadFile(file=f_stream, filename=DEFAULT_FILENAME)
                 return await ingestion_service.ingest_file(upload)
 
@@ -256,7 +252,7 @@ def seed_development_data(
         manifest_content: dict[str, Any] = {
             "manifest_schema_version": "1.0.0",
             "fixture_classification": "synthetic_development_fixture",
-            "generator": "scripts/seed_dev_data.py",
+            "generator": "backend/scripts/seed_dev_data.py",
             "seed": seed,
             "generated_at_utc": datetime.now(UTC).isoformat(),
             "disclaimer": (
@@ -269,9 +265,7 @@ def seed_development_data(
                 "id": obs_record.id,
                 "original_filename": DEFAULT_FILENAME,
                 "stored_filename": f"{obs_record.id}.fil",
-                "stored_relative_path": str(
-                    persisted_fil_path.relative_to(resolved_data_dir)
-                ),
+                "stored_relative_path": str(persisted_fil_path.relative_to(resolved_data_dir)),
                 "format": obs_record.format,
                 "file_size_bytes": persisted_fil_path.stat().st_size,
                 "sha256": obs_record.sha256,
@@ -359,8 +353,8 @@ def main() -> None:
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=_REPO_ROOT / "data",
-        help="Target data directory (default: <repo_root>/data)",
+        default=_BACKEND_DIR / "data",
+        help="Target data directory (default: backend/data)",
     )
     parser.add_argument(
         "--seed",
@@ -376,7 +370,7 @@ def main() -> None:
     except RuntimeError as e:
         print(str(e), file=sys.stderr)
         sys.exit(1)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         print(f"Unexpected fatal error: {e}", file=sys.stderr)
         sys.exit(1)
 

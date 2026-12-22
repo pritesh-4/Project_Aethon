@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     """Core application settings with environment variable resolution."""
 
     model_config = SettingsConfigDict(
-        env_file=(str(_BACKEND_DIR / ".env"), ".env"),
+        validate_default=True,
+        env_file=str(_BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -148,6 +149,12 @@ class Settings(BaseSettings):
         le=3600,
         description="Cache TTL in seconds for public catalog metadata queries (default: 300s)",
     )
+
+    @field_validator("data_dir", "observations_dir", "temp_upload_dir", "db_path")
+    @classmethod
+    def anchor_storage_path(cls, v: str) -> str:
+        """Resolve relative storage paths against backend/ so the launch folder is irrelevant."""
+        return str((_BACKEND_DIR / v).resolve())
 
     @field_validator("cors_origins", mode="before")
     @classmethod

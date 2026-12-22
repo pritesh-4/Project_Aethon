@@ -145,7 +145,7 @@ export function ReproducibilitySection() {
           </ul>
           <div className="p-2 bg-[#EAE7E0]/60 rounded-[2px] text-[10.5px] text-[#7E8B96] leading-relaxed font-sans">
             Target backend microservice specifications are defined in{' '}
-            <code className="font-mono text-[10px]">docs/runbook.md</code>. Telescope data pipelines
+            <code className="font-mono text-[10px]">docs/goals.md</code>. Telescope data pipelines
             will connect to the frontend via the typed REST API boundary.
           </div>
         </div>

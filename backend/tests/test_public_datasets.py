@@ -25,6 +25,17 @@ from app.storage.repository import ObservationRepository
 from tests.helpers import create_synthetic_filterbank
 
 
+def test_allowed_host_resolving_to_private_ip_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DNS rebinding: an authorized hostname must not reach an internal address."""
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("192.168.1.10", 443))]
+    )
+    safe, err = is_safe_remote_url("https://seti.berkeley.edu/x.fil", "seti.berkeley.edu")
+    assert not safe and "192.168.1.10" in err
+
+
 def test_is_safe_remote_url_validation() -> None:
     """Test strict SSRF protection rules against loopback, private, and unauthorized domains."""
     archive_host = "seti.berkeley.edu"

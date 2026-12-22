@@ -93,7 +93,7 @@ Before approving or releasing a production deployment, run the automated smoke t
 
 ```bash
 # Using Python
-python scripts/smoke_test_deployment.py \
+python backend/scripts/smoke_test_deployment.py \
   --api-url "https://YOUR_BACKEND_DOMAIN/api" \
   --frontend-origin "https://YOUR_FRONTEND_DOMAIN"
 ```

@@ -1,6 +1,4 @@
-# DECISIONS.md — Architecture & Product Decision Log: AETHON
-
-> This file logs all architectural, scientific, and design decisions made for AETHON.
+# AETHON: Architecture Decisions
 
 ---
 

@@ -6,7 +6,7 @@ healthy, properly CORS-configured for the deployed frontend origin, and serves
 the expected scientific API endpoints.
 
 Usage:
-    python scripts/smoke_test_deployment.py --api-url https://api.example.com/api --frontend-origin https://aethon.vercel.app
+    python backend/scripts/smoke_test_deployment.py --api-url https://api.example.com/api --frontend-origin https://aethon.vercel.app
 """
 
 from __future__ import annotations
@@ -87,13 +87,17 @@ def run_smoke_test(api_base_url: str, frontend_origin: str) -> bool:
             checks_passed += 1
         else:
             # Also test regular GET with Origin
-            status_get, headers_get, _ = make_request(health_url, method="GET", headers={"Origin": frontend_origin})
+            _status_get, headers_get, _ = make_request(
+                health_url, method="GET", headers={"Origin": frontend_origin}
+            )
             allow_origin_get = headers_get.get("access-control-allow-origin")
             if allow_origin_get in ("*", frontend_origin):
                 print(f"  [PASS] Access-Control-Allow-Origin = '{allow_origin_get}' on GET")
                 checks_passed += 1
             else:
-                print(f"  [WARN/FAIL] Access-Control-Allow-Origin header missing or mismatched: {allow_origin}")
+                print(
+                    f"  [WARN/FAIL] Access-Control-Allow-Origin header missing or mismatched: {allow_origin}"
+                )
     except Exception as exc:
         print(f"  [FAIL] CORS probe failed: {exc}")
 
@@ -105,7 +109,9 @@ def run_smoke_test(api_base_url: str, frontend_origin: str) -> bool:
         if status == 200:
             payload = json.loads(body.decode("utf-8"))
             if "configured" in payload and "available" in payload:
-                print(f"  [PASS] Provider configured={payload.get('configured')}, available={payload.get('available')}")
+                print(
+                    f"  [PASS] Provider configured={payload.get('configured')}, available={payload.get('available')}"
+                )
                 checks_passed += 1
             else:
                 print(f"  [FAIL] Malformed status payload: {payload}")
@@ -140,7 +146,9 @@ def run_smoke_test(api_base_url: str, frontend_origin: str) -> bool:
         if status == 200:
             payload = json.loads(body.decode("utf-8"))
             if "items" in payload and isinstance(payload["items"], list):
-                print(f"  [PASS] Observation catalogue returned {len(payload['items'])} items (total={payload.get('total')})")
+                print(
+                    f"  [PASS] Observation catalogue returned {len(payload['items'])} items (total={payload.get('total')})"
+                )
                 checks_passed += 1
             else:
                 print(f"  [FAIL] Observation listing missing 'items' array: {payload}")
@@ -158,9 +166,17 @@ def run_smoke_test(api_base_url: str, frontend_origin: str) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AETHON Production Deployment Smoke Test")
-    default_api = os.environ.get("VITE_API_BASE_URL", os.environ.get("AETHON_API_URL", "http://127.0.0.1:8000/api"))
-    parser.add_argument("--api-url", default=default_api, help="AETHON API base URL (default: %(default)s)")
-    parser.add_argument("--frontend-origin", default="https://aethon.vercel.app", help="Expected frontend origin for CORS")
+    default_api = os.environ.get(
+        "VITE_API_BASE_URL", os.environ.get("AETHON_API_URL", "http://127.0.0.1:8000/api")
+    )
+    parser.add_argument(
+        "--api-url", default=default_api, help="AETHON API base URL (default: %(default)s)"
+    )
+    parser.add_argument(
+        "--frontend-origin",
+        default="https://aethon.vercel.app",
+        help="Expected frontend origin for CORS",
+    )
     args = parser.parse_args()
 
     success = run_smoke_test(args.api_url, args.frontend_origin)

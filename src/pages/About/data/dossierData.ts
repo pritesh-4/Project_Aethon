@@ -206,7 +206,7 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     category: 'target',
     categoryLabel: 'Target Architecture',
     scope: 'Backend Doppler Integration Engine',
-    evidence: 'Described in docs/runbook.md',
+    evidence: 'Described in docs/goals.md',
     notes:
       'Proposed incoherent de-doppler integration tree across frequency drifts up to ±10 Hz/s. Not executed in client.',
   },

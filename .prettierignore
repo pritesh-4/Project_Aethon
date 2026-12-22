@@ -23,6 +23,5 @@ pnpm-debug.log*
 
 # Generated test & evaluation reports
 reports/
-backend/reports/
 demo_output/
 data/

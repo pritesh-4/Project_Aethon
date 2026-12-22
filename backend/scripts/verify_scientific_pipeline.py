@@ -509,7 +509,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output-report",
         type=Path,
-        default=backend_root / "reports" / "pipeline_verification_report.json",
+        default=backend_root.parent / "reports" / "pipeline_verification_report.json",
         help="Path to write the verification JSON report",
     )
     args = parser.parse_args()
