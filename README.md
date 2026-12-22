@@ -69,7 +69,7 @@ Open **Discover** and load one of the two demos. Neither needs an internet conne
 | Drift integration            | 17 of 17      | 0 of 10                             |
 | All three together (default) | 17 of 17      | 3 of 10                             |
 
-The drift rate could be measured for 13 of the 17 signals. The median error is 0.07 Hz/s, but the mean is 24 Hz/s because a few measurements are far off. The full results are in [`reports/`](reports/).
+The drift rate could be measured for 13 of the 17 signals. The median error is 0.07 Hz/s, but the mean is 24 Hz/s because a few measurements are far off. Run the script to get the full results.
 
 These are simulated signals in simulated noise. The numbers do not show how AETHON performs on real recordings, where interference is harder to tell apart.
 
@@ -101,7 +101,6 @@ ruff check . ; ruff format --check . ; mypy app
 | `backend/` | Backend: FastAPI, SQLite, NumPy, SciPy, scikit-learn ([details](backend/README.md))      |
 | `tests/`   | Frontend, API and browser tests                                                          |
 | `docs/`    | [Goals](docs/goals.md), [decisions](docs/decisions.md), [deployment](docs/deployment.md) |
-| `reports/` | Saved results of the verification scripts                                                |
 
 ## Credits
 

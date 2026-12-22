@@ -32,7 +32,7 @@ pytest -n auto                 # parallel; plain pytest also works
 pytest tests/test_api_slice.py -k filterbank
 ```
 
-Verification scripts in `backend/scripts/`: `run_overall_verification.py` (runs every gate), `run_benchmark_evaluation.py`, `verify_scientific_pipeline.py`. They write JSON reports; the committed copies are in the root `reports/`, while `backend/reports/` is gitignored.
+Verification scripts in `backend/scripts/`: `run_overall_verification.py` (runs every gate), `run_benchmark_evaluation.py`, `verify_scientific_pipeline.py`. They write JSON reports to `reports/` or `backend/reports/`; both are gitignored.
 
 ## Backend architecture
 

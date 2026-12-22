@@ -9,7 +9,6 @@ const SOURCE_TREE = [
   ['src/lib/', 'API client and shared functions'],
   ['src/types/', 'Schemas that check the API replies'],
   ['tests/', 'Frontend, API and browser tests'],
-  ['reports/', 'Saved results of the verification scripts'],
 ];
 
 export function ReproducibilitySection() {
