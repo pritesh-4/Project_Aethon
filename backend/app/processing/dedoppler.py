@@ -54,7 +54,9 @@ class DriftTrack(BaseModel):
 
     def channels(self) -> np.ndarray:
         """Absolute channel occupied at each time step."""
-        return self.start_channel + _offsets(self.time_stop - self.time_start, self.drift_channels)
+        offsets = _offsets(self.time_stop - self.time_start, self.drift_channels)
+        channels: np.ndarray = self.start_channel + offsets
+        return channels
 
     def region(self) -> dict[str, int]:
         """Bounding box of the track as half-open index ranges."""

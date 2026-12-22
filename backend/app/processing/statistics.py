@@ -177,7 +177,8 @@ def compute_robust_z_scores(
         s = scale
 
     safe_scale = max(s, epsilon)
-    return (arr - c) / safe_scale
+    z_scores: np.ndarray = (arr - c) / safe_scale
+    return z_scores
 
 
 def dither_quantised(values: np.ndarray) -> np.ndarray:
