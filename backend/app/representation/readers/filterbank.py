@@ -1,5 +1,6 @@
 """SIGPROC Filterbank (.fil) bounded slice reader implementation."""
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,16 @@ from app.representation.exceptions import (
 )
 from app.representation.readers.base import BaseSliceReader
 from app.schemas.observations import ScientificMetadata
+
+
+@lru_cache(maxsize=32)
+def _read_layout(
+    path: str, _modified_ns: int, _size: int
+) -> tuple[int, int | None, dict[str, Any]]:
+    """Data offset, integrations and header; a changed file has another key and is read again."""
+    wf = Waterfall(path, load_data=False)
+    n_ints = getattr(wf, "n_ints_in_file", None)
+    return int(getattr(wf.container, "idx_data", 0)), int(n_ints) if n_ints else None, wf.header
 
 
 class FilterbankSliceReader(BaseSliceReader):
@@ -74,12 +85,14 @@ class FilterbankSliceReader(BaseSliceReader):
 
         # Determine binary data offset and format layout
         try:
-            wf = Waterfall(str(file_path.resolve()), load_data=False)
-            data_offset = int(getattr(wf.container, "idx_data", 0))
-            n_ints_file = int(getattr(wf, "n_ints_in_file", n_time) or n_time)
-            n_chans_file = int(wf.header.get("nchans", n_freq))
-            nbits = int(wf.header.get("nbits", metadata.bits_per_sample or 32))
-            nifs = int(wf.header.get("nifs", metadata.polarization_count or 1))
+            stat = file_path.stat()
+            data_offset, n_ints, header = _read_layout(
+                str(file_path.resolve()), stat.st_mtime_ns, stat.st_size
+            )
+            n_ints_file = n_ints or n_time
+            n_chans_file = int(header.get("nchans", n_freq))
+            nbits = int(header.get("nbits", metadata.bits_per_sample or 32))
+            nifs = int(header.get("nifs", metadata.polarization_count or 1))
         except Exception as e:
             raise UnsupportedSliceLayoutError(
                 f"Failed to inspect filterbank header for slice reading: {e}"

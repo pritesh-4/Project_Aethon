@@ -8,11 +8,13 @@
 
   /* Typography System */
   --font-sans:
-    'Source Sans 3', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    'Source Sans 3 Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
   --font-ui:
-    'Source Sans 3', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-editorial: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
-  --font-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
+    'Source Sans 3 Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  --font-editorial: 'Newsreader Variable', Georgia, Cambria, 'Times New Roman', serif;
+  --font-serif: 'Newsreader Variable', Georgia, Cambria, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -95,8 +97,8 @@
   --color-instrument-surface: #131e27;
   --color-instrument-border: #213240;
 
-  --font-ui: 'Source Sans 3', system-ui, -apple-system, sans-serif;
-  --font-editorial: 'Newsreader', Georgia, serif;
+  --font-ui: 'Source Sans 3 Variable', system-ui, -apple-system, sans-serif;
+  --font-editorial: 'Newsreader Variable', Georgia, serif;
   --font-data: 'IBM Plex Mono', monospace;
 }
 

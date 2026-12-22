@@ -39,7 +39,7 @@ export function WebGLFallback({ progress }: WebGLFallbackProps) {
     window.addEventListener('resize', handleResize);
 
     const fallbackImg = new Image();
-    fallbackImg.src = '/textures/planet_fallback.jpg';
+    fallbackImg.src = '/textures/planet_fallback.webp';
     let imgLoaded = false;
     fallbackImg.onload = () => {
       imgLoaded = true;

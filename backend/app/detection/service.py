@@ -210,6 +210,7 @@ class DetectionService:
 
         # 4. Isolation Forest Scoring
         iforest_detector: IsolationForestDetector | None = None
+        iforest_scores: np.ndarray | None = None
         if cfg.isolation_forest.enabled:
             if trained_iforest is not None and trained_iforest.is_fitted:
                 iforest_detector = trained_iforest
@@ -219,9 +220,10 @@ class DetectionService:
             elif evaluated_count >= 10:
                 # In-situ fitting on current window ensemble; fewer windows cannot train a forest
                 iforest_detector = IsolationForestDetector(config=cfg.isolation_forest)
-                iforest_detector.fit(features)
+                iforest_scores = iforest_detector.fit(features).reference_scores
             if iforest_detector is not None:
-                iforest_scores = iforest_detector.score_matrix(features)
+                if iforest_scores is None:
+                    iforest_scores = iforest_detector.score_matrix(features)
                 flagged |= iforest_scores >= iforest_detector.calibrated_threshold
 
         # 4a. Drift integration: flag every window that a significant track passes through
@@ -313,7 +315,7 @@ class DetectionService:
                 if baseline_detector is not None
                 else None,
                 isolation_forest_evidence=iforest_detector.build_evidence(iforest_scores[idx])
-                if iforest_detector is not None
+                if iforest_detector is not None and iforest_scores is not None
                 else None,
                 autoencoder_evidence=autoencoder_evidences[idx],
                 drift_integration_evidence=_track_evidence(track_of_window[idx])

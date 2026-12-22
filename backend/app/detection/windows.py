@@ -65,6 +65,7 @@ def generate_analysis_windows(
 
     results: list[tuple[AnalysisWindow, np.ndarray, np.ndarray]] = []
     primary_mask = quality_mask.primary_mask
+    is_clean = not primary_mask.any() and bool(np.isfinite(values).all())
 
     # Step through time
     t_start = 0
@@ -86,10 +87,10 @@ def generate_analysis_windows(
             w_mask = primary_mask[t_start:t_stop, f_start:f_stop]
 
             total_cells = (t_stop - t_start) * (f_stop - f_start)
-            finite_mask = np.isfinite(w_vals)
-            valid_mask = finite_mask & (~w_mask)
-            valid_count = int(np.count_nonzero(valid_mask))
-            flagged_count = int(np.count_nonzero(w_mask))
+            valid_count, flagged_count = total_cells, 0
+            if not is_clean:
+                valid_count = int(np.count_nonzero(np.isfinite(w_vals) & ~w_mask))
+                flagged_count = int(np.count_nonzero(w_mask))
             flagged_frac = float(flagged_count / total_cells)
             valid_frac = float(valid_count / total_cells)
 

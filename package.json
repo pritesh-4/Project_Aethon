@@ -20,6 +20,9 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.186.0",
     "axios": "^1.20.0",

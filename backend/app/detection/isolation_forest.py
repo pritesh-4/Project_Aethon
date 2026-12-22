@@ -48,6 +48,7 @@ class IsolationForestDetector:
         self.scaler_iqrs: np.ndarray | None = None
         self.reference_sample_count: int = 0
         self.calibrated_threshold: float = 0.0
+        self.reference_scores: np.ndarray | None = None
 
     def _transform_features(self, X: np.ndarray, fit: bool = False) -> np.ndarray:
         """Apply robust median/IQR scaling fitted strictly on reference data."""
@@ -107,20 +108,20 @@ class IsolationForestDetector:
             random_state=self.config.random_state,
             n_jobs=1,  # deterministic single-thread execution
         )
-        self.model.fit(X_trans)
+        with sklearn.config_context(skip_parameter_validation=True):  # IsolationForestConfig did it
+            self.model.fit(X_trans)
         self.is_fitted = True
 
         # Determine threshold
         self.calibrated_threshold = 0.0
+        ref_scores = np.asarray(-self.model.decision_function(X_trans))
+        self.reference_scores = ref_scores
         if self.config.score_percentile_threshold is not None:
             # Empirical percentile calibration on reference set
-            ref_raw = self.model.decision_function(X_trans)
-            ref_scores = -ref_raw
             self.calibrated_threshold = float(
                 np.percentile(ref_scores, self.config.score_percentile_threshold)
             )
         elif self.config.contamination is None:
-            ref_scores = -self.model.decision_function(X_trans)
             med = float(np.median(ref_scores))
             sigma = compute_mad(ref_scores, median=med) * NORMAL_CONSISTENCY_FACTOR
             self.calibrated_threshold = med + self.config.threshold_sigma * max(sigma, 1e-3)

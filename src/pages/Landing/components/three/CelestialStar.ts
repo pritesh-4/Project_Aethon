@@ -203,20 +203,20 @@ export class CelestialStar {
     // 3. Load Photographic Planetary PBR Textures
     const textureLoader = new THREE.TextureLoader();
 
-    this.albedoTexture = textureLoader.load('/textures/planet_albedo.jpg');
+    this.albedoTexture = textureLoader.load('/textures/planet_albedo.webp');
     this.albedoTexture.colorSpace = THREE.SRGBColorSpace;
     this.albedoTexture.wrapS = THREE.RepeatWrapping;
     this.albedoTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.albedoTexture.generateMipmaps = true;
     this.albedoTexture.minFilter = THREE.LinearMipmapLinearFilter;
 
-    this.normalTexture = textureLoader.load('/textures/planet_normal.jpg');
+    this.normalTexture = textureLoader.load('/textures/planet_normal.webp');
     this.normalTexture.wrapS = THREE.RepeatWrapping;
     this.normalTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.normalTexture.generateMipmaps = true;
     this.normalTexture.minFilter = THREE.LinearMipmapLinearFilter;
 
-    this.roughnessTexture = textureLoader.load('/textures/planet_roughness.jpg');
+    this.roughnessTexture = textureLoader.load('/textures/planet_roughness.webp');
     this.roughnessTexture.wrapS = THREE.RepeatWrapping;
     this.roughnessTexture.wrapT = THREE.ClampToEdgeWrapping;
     this.roughnessTexture.generateMipmaps = true;

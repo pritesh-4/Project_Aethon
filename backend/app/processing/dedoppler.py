@@ -4,6 +4,8 @@ A drifting carrier too weak to see in any single cell adds up coherently along i
 This is the search the 16x16 window detectors cannot do, and the standard SETI approach.
 """
 
+from itertools import pairwise
+
 import numpy as np
 from pydantic import BaseModel, Field
 from scipy.ndimage import median_filter
@@ -126,15 +128,34 @@ def snr_threshold(z: np.ndarray, n_paths: int, config: DriftIntegrationConfig) -
 
 
 def _integrate(z: np.ndarray, drifts: np.ndarray) -> np.ndarray:
-    """Sum z along every path; result is (n_drifts, n_channels) indexed by starting channel."""
+    """Sum z along every path; result is (n_drifts, n_channels) indexed by starting channel.
+
+    A slow path stays in one channel for many rows. Running totals over time give the sum of such
+    a stretch in two steps, whatever its length.
+    """
     n_t, n_f = z.shape
     out = np.zeros((len(drifts), n_f))
+    totals = np.vstack([np.zeros(n_f), np.cumsum(z, axis=0)])
+    negated = -totals
+
+    def add(row: np.ndarray, values: np.ndarray, off: int) -> None:
+        if off >= 0:
+            row[: n_f - off] += values[off:]
+        else:
+            row[-off:] += values[:off]
+
     for row, drift in zip(out, drifts, strict=True):
-        for t, off in enumerate(_offsets(n_t, int(drift)).tolist()):
-            if off >= 0:
-                row[: n_f - off] += z[t, off:]
-            else:
-                row[-off:] += z[t, :off]
+        offsets = _offsets(n_t, int(drift))
+        if 2 * (abs(int(drift)) + 1) >= n_t:
+            for t, off in enumerate(offsets.tolist()):
+                add(row, z[t], off)
+            continue
+        edges = [0, *(np.flatnonzero(np.diff(offsets)) + 1).tolist(), n_t]
+        for start, stop in pairwise(edges):
+            off = int(offsets[start])
+            add(row, totals[stop], off)
+            if start:
+                add(row, negated[start], off)
     return out
 
 
@@ -168,6 +189,7 @@ def find_drift_tracks(
 
     tracks: list[DriftTrack] = []
     rows = np.arange(n_t)
+    offsets = np.array([_offsets(n_t, int(d)) for d in drifts])
     sums = _integrate(clipped, drifts)
     centre = np.median(sums, axis=1, keepdims=True)
     scatter = np.median(np.abs(sums - centre), axis=1, keepdims=True) * NORMAL_CONSISTENCY_FACTOR
@@ -178,7 +200,7 @@ def find_drift_tracks(
         best_d, start = np.unravel_index(int(np.argmax(snr)), snr.shape)
         if snr[best_d, start] < threshold:
             break
-        path = int(start) + _offsets(n_t, int(drifts[best_d]))
+        path = int(start) + offsets[best_d]
         inside = (path >= 0) & (path < n_f)
         half_width = _half_width(clipped, path, inside)
         tracks.append(
@@ -197,14 +219,16 @@ def find_drift_tracks(
         for delta in range(-half_width - 1, half_width + 2):
             cols = path + delta
             ok = (cols >= 0) & (cols < n_f)
+            removed = clipped[rows[ok], cols[ok]]
             clipped[rows[ok], cols[ok]] = 0.0
-        # Only paths starting within max_drift of the removed cells changed
-        reach = half_width + 1 + max_drift
-        lo = max(0, int(path.min()) - reach)
-        hi = min(n_f, int(path.max()) + reach + 1)
-        left = max(0, lo - max_drift)
-        strip = _integrate(clipped[:, left : min(n_f, hi + max_drift)], drifts)
-        snr[:, lo:hi] = (strip[:, lo - left : hi - left] - centre) / scale
+            # Only the paths through the removed cells change; take the cells out of their sums
+            starts = cols[ok] - offsets[:, ok]
+            valid = (starts >= 0) & (starts < n_f)
+            np.subtract.at(
+                snr.reshape(-1),
+                (starts + np.arange(len(drifts))[:, None] * n_f)[valid],
+                (removed / scale)[valid],
+            )
     return sorted(tracks, key=lambda t: t.integrated_snr, reverse=True)
 
 
