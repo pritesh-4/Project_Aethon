@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi import Path as PathParam
 
-from app.core.config import settings as default_settings
+from app.api.deps import get_repository, get_settings
 from app.datasets.archive_client import ArchiveClient
 from app.datasets.demo import DemoService
 from app.datasets.import_service import DatasetImportService
@@ -25,14 +23,13 @@ from app.schemas.public_datasets import (
     PublicDatasetQueryResponse,
     PublicDatasetStatusResponse,
 )
-from app.storage.repository import ObservationRepository
 
 router = APIRouter(prefix="/public-datasets", tags=["Public Datasets"])
 
 
 def _get_archive_client(request: Request) -> ArchiveClient:
     """Retrieve ArchiveClient configured with current application settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
+    app_settings = get_settings(request)
     client: ArchiveClient | None = getattr(request.app.state, "archive_client", None)
     if client is None or getattr(client, "settings", None) != app_settings:
         client = ArchiveClient(settings=app_settings)
@@ -42,22 +39,12 @@ def _get_archive_client(request: Request) -> ArchiveClient:
 
 def _get_import_service(request: Request) -> DatasetImportService:
     """Retrieve DatasetImportService initialized with repository and settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    repo = ObservationRepository(
-        db_path=Path(app_settings.db_path),
-        observations_dir=Path(app_settings.observations_dir),
-    )
-    return DatasetImportService(settings=app_settings, repository=repo)
+    return DatasetImportService(settings=get_settings(request), repository=get_repository(request))
 
 
 def _get_demo_service(request: Request) -> DemoService:
     """Retrieve DemoService initialized with repository and settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    repo = ObservationRepository(
-        db_path=Path(app_settings.db_path),
-        observations_dir=Path(app_settings.observations_dir),
-    )
-    return DemoService(settings=app_settings, repository=repo)
+    return DemoService(settings=get_settings(request), repository=get_repository(request))
 
 
 @router.get(

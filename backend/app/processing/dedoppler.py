@@ -69,6 +69,22 @@ def _offsets(n_time: int, drift: int) -> np.ndarray:
     return np.rint(drift * np.arange(n_time) / max(1, n_time - 1)).astype(np.int64)
 
 
+def _band_shape(profile: np.ndarray) -> np.ndarray:
+    """Running median that follows a slope up to both ends of the band.
+
+    Mirroring the profile at the ends instead would flatten the slope there, and the difference
+    adds up over time to a strong track that does not exist.
+    """
+    size = min(65, profile.size)
+    half = min(size // 2, profile.size - 1)
+    left, right = np.median(profile[:9]), np.median(profile[-9:])
+    extended = np.concatenate(
+        [2 * left - profile[half:0:-1], profile, 2 * right - profile[-2 : -half - 2 : -1]]
+    )
+    smooth: np.ndarray = median_filter(extended, size=size, mode="nearest")
+    return smooth[half : half + profile.size]
+
+
 def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
     """Return noise-normalised power with band shape and per-row gain removed.
 
@@ -83,7 +99,7 @@ def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
         return np.zeros(values.shape)
 
     filled = np.where(bad, np.nanmedian(data), data)
-    band = median_filter(np.median(filled, axis=0), size=min(65, values.shape[1]), mode="reflect")
+    band = _band_shape(np.median(filled, axis=0))
     residual = filled - band
     residual -= np.median(residual, axis=1, keepdims=True)
     sigma = np.median(np.abs(residual)) * NORMAL_CONSISTENCY_FACTOR

@@ -46,6 +46,13 @@ def test_tone_at_band_edge_is_found(channel: int) -> None:
     assert [t.start_channel for t in tracks] == [channel]
 
 
+def test_sloping_band_is_not_a_signal() -> None:
+    """Regression: the steep band of the bundled GBT sample was reported as a 14.5 sigma track."""
+    slope = np.linspace(1.5, 1.0, 96)
+    data = np.random.default_rng(5).normal(100.0, 2.0, (32, 96)) * slope
+    assert find_drift_tracks(data) == []
+
+
 def test_two_signals_are_separate_tracks() -> None:
     data = _with_tone(5, start=100, drift=30, sigmas=4.0)
     data[:, 400] += 20.0

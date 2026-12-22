@@ -5,7 +5,28 @@ import axios, {
   type AxiosResponse,
 } from 'axios';
 
+import { z } from 'zod';
+
+import {
+  AnalysisRunListResponseSchema,
+  AnalysisRunSchema,
+  CandidateListResponseSchema,
+  CandidateResponseSchema,
+  DemoLoadResponseSchema,
+  DemoSampleInfoSchema,
+  HealthStatusSchema,
+  ObservationListResponseSchema,
+  ObservationRecordResponseSchema,
+  PublicDatasetImportResponseSchema,
+  PublicDatasetQueryResponseSchema,
+  PublicDatasetStatusResponseSchema,
+  ReviewCandidateResponseSchema,
+  SpectralSliceResponseSchema,
+} from '../types/schemas.ts';
 import type {
+  AnalysisRun,
+  AnalysisRunListResponse,
+  RunConfigRequest,
   ApiErrorPayload,
   HealthStatus,
   ObservationRecordResponse,
@@ -17,14 +38,8 @@ import type {
   DemoSampleInfo,
   DemoLoadResponse,
   SpectralSliceResponse,
-  ProcessedObservationResponse,
-  DetectionResponse,
-  AnalysisResponse,
   CandidateResponse,
   CandidateListResponse,
-  CandidateAssessment,
-  CandidateDossier,
-  CreateCandidateRequest,
   ReviewCandidateRequest,
   ReviewCandidateResponse,
   CandidateStatus,
@@ -287,6 +302,34 @@ export function normalizeApiError(error: unknown): ApiErrorPayload {
   };
 }
 
+const MAX_GET_RETRIES = 2;
+const RETRY_DELAY_MS = 300;
+/** Uploads and archive downloads carry files of up to 100 MB. */
+const FILE_TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Only reads are repeated: a lost reply to a write says nothing about whether it happened. */
+function isRetryable(error: AxiosError): boolean {
+  if (error.config?.method?.toLowerCase() !== 'get') return false;
+  if (!error.response) return error.code === 'ERR_NETWORK';
+  return [502, 503, 504].includes(error.response.status);
+}
+
+/** Rejects a reply whose shape differs from the schema, before the UI can misread it. */
+function validated<S extends z.ZodType>(schema: S, response: AxiosResponse): z.output<S> {
+  const result = schema.safeParse(response.data);
+  if (result.success) return result.data;
+  const issues = result.error.issues.slice(0, 3);
+  const error: ApiErrorPayload = {
+    message: `The backend sent an unexpected reply: ${issues
+      .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+      .join('; ')}. The frontend and backend versions may differ.`,
+    code: 'INVALID_RESPONSE',
+    status: response.status,
+    timestamp: new Date().toISOString(),
+  };
+  throw error;
+}
+
 // Response interceptor
 apiClient.interceptors.response.use(
   (response: AxiosResponse) => {
@@ -311,7 +354,15 @@ apiClient.interceptors.response.use(
     }
     return response;
   },
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const config = error.config as (AxiosRequestConfig & { retryCount?: number }) | undefined;
+    const attempt = config?.retryCount ?? 0;
+    if (config && attempt < MAX_GET_RETRIES && isRetryable(error)) {
+      config.retryCount = attempt + 1;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * 2 ** attempt));
+      return apiClient.request(config);
+    }
+
     const normalized = normalizeApiError(error);
     const isDev =
       typeof import.meta !== 'undefined' &&
@@ -336,8 +387,8 @@ apiClient.interceptors.response.use(
  * 1. Health Probe (GET /api/health or /health)
  */
 export async function getHealth(): Promise<HealthStatus> {
-  const response = await apiClient.get<HealthStatus>('/health');
-  return response.data;
+  const response = await apiClient.get('/health');
+  return validated(HealthStatusSchema, response);
 }
 
 /**
@@ -351,10 +402,11 @@ export async function uploadObservation(
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await apiClient.post<ObservationRecordResponse>('/observations', formData, {
+  const response = await apiClient.post('/observations', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    timeout: FILE_TRANSFER_TIMEOUT_MS,
     onUploadProgress: (progressEvent) => {
       if (progressEvent.total && onProgress) {
         const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
@@ -362,7 +414,7 @@ export async function uploadObservation(
       }
     },
   });
-  return response.data;
+  return validated(ObservationRecordResponseSchema, response);
 }
 
 /**
@@ -372,18 +424,30 @@ export async function getObservations(params?: {
   limit?: number;
   offset?: number;
 }): Promise<ObservationListResponse> {
-  const response = await apiClient.get<ObservationListResponse>('/observations', { params });
-  return response.data;
+  const response = await apiClient.get('/observations', { params });
+  return validated(ObservationListResponseSchema, response);
+}
+
+/** Reads every page of a list. shortcut: stops at 2,000 records, filter on the server beyond that */
+export async function fetchAllPages<T>(
+  fetchPage: (page: { limit: number; offset: number }) => Promise<{ items: T[]; total: number }>
+): Promise<T[]> {
+  const limit = 100;
+  const all: T[] = [];
+  while (all.length < 2000) {
+    const { items, total } = await fetchPage({ limit, offset: all.length });
+    all.push(...items);
+    if (items.length === 0 || all.length >= total) break;
+  }
+  return all;
 }
 
 /**
  * 4. Get Observation Details (GET /api/observations/{id})
  */
 export async function getObservation(id: string): Promise<ObservationRecordResponse> {
-  const response = await apiClient.get<ObservationRecordResponse>(
-    `/observations/${encodeURIComponent(id)}`
-  );
-  return response.data;
+  const response = await apiClient.get(`/observations/${encodeURIComponent(id)}`);
+  return validated(ObservationRecordResponseSchema, response);
 }
 
 /**
@@ -398,72 +462,47 @@ export async function getObservationSlice(
     frequency_stop?: number;
   }
 ): Promise<SpectralSliceResponse> {
-  const response = await apiClient.get<SpectralSliceResponse>(
-    `/observations/${encodeURIComponent(observationId)}/slice`,
-    { params }
-  );
-  return response.data;
+  const response = await apiClient.get(`/observations/${encodeURIComponent(observationId)}/slice`, {
+    params,
+  });
+  return validated(SpectralSliceResponseSchema, response);
 }
 
 /**
- * 6. Signal Preprocessing & RFI Quality Assessment (POST /api/observations/{id}/process)
+ * 8b. Analysis runs: whole-observation scans that continue in the background.
  */
-export async function processObservation(
+export async function startRun(
   observationId: string,
-  payload?: {
-    time_start?: number;
-    time_stop?: number;
-    frequency_start?: number;
-    frequency_stop?: number;
-    config?: Record<string, unknown>;
-  }
-): Promise<ProcessedObservationResponse> {
-  const response = await apiClient.post<ProcessedObservationResponse>(
-    `/observations/${encodeURIComponent(observationId)}/process`,
-    payload ?? {}
-  );
-  return response.data;
+  config: RunConfigRequest = {}
+): Promise<AnalysisRun> {
+  const response = await apiClient.post(`/observations/${encodeURIComponent(observationId)}/runs`, {
+    config,
+  });
+  return validated(AnalysisRunSchema, response);
 }
 
-/**
- * 7. Scientific Anomaly Detection (POST /api/observations/{id}/detect)
- */
-export async function detectAnomalies(
-  observationId: string,
-  payload?: {
-    time_start?: number;
-    time_stop?: number;
-    frequency_start?: number;
-    frequency_stop?: number;
-    config?: Record<string, unknown>;
-  }
-): Promise<DetectionResponse> {
-  const response = await apiClient.post<DetectionResponse>(
-    `/observations/${encodeURIComponent(observationId)}/detect`,
-    payload ?? {}
+export async function getRun(observationId: string, runId: string): Promise<AnalysisRun> {
+  const response = await apiClient.get(
+    `/observations/${encodeURIComponent(observationId)}/runs/${encodeURIComponent(runId)}`
   );
-  return response.data;
+  return validated(AnalysisRunSchema, response);
 }
 
-/**
- * 8. Doppler Drift & Temporal Analysis (POST /api/observations/{id}/analyze-drift)
- */
-export async function analyzeDrift(
+export async function getRuns(
   observationId: string,
-  payload?: {
-    time_start?: number;
-    time_stop?: number;
-    frequency_start?: number;
-    frequency_stop?: number;
-    config?: Record<string, unknown>;
-    historical_events?: unknown[];
-  }
-): Promise<AnalysisResponse> {
-  const response = await apiClient.post<AnalysisResponse>(
-    `/observations/${encodeURIComponent(observationId)}/analyze-drift`,
-    payload ?? {}
+  params?: { limit?: number; offset?: number }
+): Promise<AnalysisRunListResponse> {
+  const response = await apiClient.get(`/observations/${encodeURIComponent(observationId)}/runs`, {
+    params,
+  });
+  return validated(AnalysisRunListResponseSchema, response);
+}
+
+export async function cancelRun(observationId: string, runId: string): Promise<AnalysisRun> {
+  const response = await apiClient.post(
+    `/observations/${encodeURIComponent(observationId)}/runs/${encodeURIComponent(runId)}/cancel`
   );
-  return response.data;
+  return validated(AnalysisRunSchema, response);
 }
 
 /**
@@ -477,62 +516,16 @@ export async function getCandidates(params?: {
   limit?: number;
   offset?: number;
 }): Promise<CandidateListResponse> {
-  const response = await apiClient.get<CandidateListResponse>('/candidates', { params });
-  return response.data;
+  const response = await apiClient.get('/candidates', { params });
+  return validated(CandidateListResponseSchema, response);
 }
 
 /**
  * 10. Get Candidate Details (GET /api/candidates/{id})
  */
 export async function getCandidate(candidateId: string): Promise<CandidateResponse> {
-  const response = await apiClient.get<CandidateResponse>(
-    `/candidates/${encodeURIComponent(candidateId)}`
-  );
-  return response.data;
-}
-
-/**
- * 11. Create / Group Candidate (POST /api/candidates)
- */
-export async function createCandidate(payload: CreateCandidateRequest): Promise<CandidateResponse> {
-  const response = await apiClient.post<CandidateResponse>('/candidates', payload);
-  return response.data;
-}
-
-/**
- * 12. Assess Candidate (POST /api/candidates/{id}/assess)
- */
-export async function assessCandidate(
-  candidateId: string,
-  payload?: { scoring_config?: Record<string, unknown> }
-): Promise<CandidateAssessment> {
-  const response = await apiClient.post<CandidateAssessment>(
-    `/candidates/${encodeURIComponent(candidateId)}/assess`,
-    payload ?? {}
-  );
-  return response.data;
-}
-
-/**
- * 13. Get Candidate Dossier Snapshot (GET /api/candidates/{id}/dossier)
- */
-export async function getCandidateDossier(
-  candidateId: string,
-  version?: number
-): Promise<CandidateDossier> {
-  const response = await apiClient.get<CandidateDossier>(
-    `/candidates/${encodeURIComponent(candidateId)}/dossier`,
-    { params: version ? { version } : undefined }
-  );
-  return response.data;
-}
-
-/**
- * 14. Get PDF Dossier URL (for direct download links or embeds)
- */
-export function getCandidatePdfUrl(candidateId: string, version?: number): string {
-  const base = `${API_BASE_URL}/candidates/${encodeURIComponent(candidateId)}/dossier.pdf`;
-  return version ? `${base}?version=${version}` : base;
+  const response = await apiClient.get(`/candidates/${encodeURIComponent(candidateId)}`);
+  return validated(CandidateResponseSchema, response);
 }
 
 /**
@@ -556,43 +549,43 @@ export async function reviewCandidate(
   candidateId: string,
   payload: ReviewCandidateRequest
 ): Promise<ReviewCandidateResponse> {
-  const response = await apiClient.post<ReviewCandidateResponse>(
+  const response = await apiClient.post(
     `/candidates/${encodeURIComponent(candidateId)}/review`,
     payload
   );
-  return response.data;
+  return validated(ReviewCandidateResponseSchema, response);
 }
 
 /**
  * 17. Public Datasets - Provider Status (GET /api/public-datasets/status)
  */
 export async function getPublicDatasetStatus(): Promise<PublicDatasetStatusResponse> {
-  const response = await apiClient.get<PublicDatasetStatusResponse>('/public-datasets/status');
-  return response.data;
+  const response = await apiClient.get('/public-datasets/status');
+  return validated(PublicDatasetStatusResponseSchema, response);
 }
 
 /**
  * 18. Public Datasets - Available Targets (GET /api/public-datasets/targets)
  */
 export async function getPublicDatasetTargets(): Promise<string[]> {
-  const response = await apiClient.get<string[]>('/public-datasets/targets');
-  return response.data;
+  const response = await apiClient.get('/public-datasets/targets');
+  return validated(z.array(z.string()), response);
 }
 
 /**
  * 19. Public Datasets - Available Telescopes (GET /api/public-datasets/telescopes)
  */
 export async function getPublicDatasetTelescopes(): Promise<string[]> {
-  const response = await apiClient.get<string[]>('/public-datasets/telescopes');
-  return response.data;
+  const response = await apiClient.get('/public-datasets/telescopes');
+  return validated(z.array(z.string()), response);
 }
 
 /**
  * 20. Public Datasets - Available File Types (GET /api/public-datasets/file-types)
  */
 export async function getPublicDatasetFileTypes(): Promise<string[]> {
-  const response = await apiClient.get<string[]>('/public-datasets/file-types');
-  return response.data;
+  const response = await apiClient.get('/public-datasets/file-types');
+  return validated(z.array(z.string()), response);
 }
 
 /**
@@ -606,10 +599,10 @@ export async function queryPublicDatasets(params: {
   offset?: number;
   max_size_mb?: number;
 }): Promise<PublicDatasetQueryResponse> {
-  const response = await apiClient.get<PublicDatasetQueryResponse>('/public-datasets', {
+  const response = await apiClient.get('/public-datasets', {
     params,
   });
-  return response.data;
+  return validated(PublicDatasetQueryResponseSchema, response);
 }
 
 /**
@@ -618,46 +611,28 @@ export async function queryPublicDatasets(params: {
 export async function importPublicDataset(
   payload: PublicDatasetImportRequest
 ): Promise<PublicDatasetImportResponse> {
-  const response = await apiClient.post<PublicDatasetImportResponse>(
-    '/public-datasets/import',
-    payload
-  );
-  return response.data;
+  const response = await apiClient.post('/public-datasets/import', payload, {
+    timeout: FILE_TRANSFER_TIMEOUT_MS,
+  });
+  return validated(PublicDatasetImportResponseSchema, response);
 }
 
 /**
  * 23. Public Datasets - Available Demo Presets (GET /api/public-datasets/demo-samples)
  */
 export async function getDemoSamples(): Promise<DemoSampleInfo[]> {
-  const response = await apiClient.get<DemoSampleInfo[]>('/public-datasets/demo-samples');
-  return response.data;
+  const response = await apiClient.get('/public-datasets/demo-samples');
+  return validated(z.array(DemoSampleInfoSchema), response);
 }
 
 /**
  * 24. Public Datasets - Load Demo Sample Preset (POST /api/public-datasets/demo-samples/:sample_id/load)
  */
 export async function loadDemoSample(sampleId: string): Promise<DemoLoadResponse> {
-  const response = await apiClient.post<DemoLoadResponse>(
+  const response = await apiClient.post(
     `/public-datasets/demo-samples/${encodeURIComponent(sampleId)}/load`
   );
-  return response.data;
-}
-
-/**
- * Generic REST helpers
- */
-export async function getTelemetry<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-  const response = await apiClient.get<T>(url, config);
-  return response.data;
-}
-
-export async function postTelemetry<T, B = unknown>(
-  url: string,
-  data?: B,
-  config?: AxiosRequestConfig
-): Promise<T> {
-  const response = await apiClient.post<T>(url, data, config);
-  return response.data;
+  return validated(DemoLoadResponseSchema, response);
 }
 
 /**
@@ -673,15 +648,12 @@ export const api = {
   getObservation,
   getObservationSlice,
   uploadObservation,
-  processObservation,
-  detectAnomalies,
-  analyzeDrift,
+  startRun,
+  getRun,
+  getRuns,
+  cancelRun,
   getCandidates,
   getCandidate,
-  createCandidate,
-  assessCandidate,
-  getCandidateDossier,
-  getCandidatePdfUrl,
   downloadCandidatePdf,
   reviewCandidate,
   getPublicDatasetStatus,
@@ -692,8 +664,6 @@ export const api = {
   importPublicDataset,
   getDemoSamples,
   loadDemoSample,
-  getTelemetry,
-  postTelemetry,
 };
 
 export default api;

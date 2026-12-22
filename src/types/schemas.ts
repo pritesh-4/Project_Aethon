@@ -80,6 +80,9 @@ export const ObservationRecordResponseSchema = z.object({
   metadata: ScientificMetadataSchema,
   provenance: ProvenanceSchema,
   warnings: z.array(z.string()).default([]),
+  is_duplicate: z.boolean().default(false).optional(),
+  last_analyzed_at: z.string().nullable().optional(),
+  is_synthetic: z.boolean().optional(),
 });
 export type ObservationRecordResponse = z.infer<typeof ObservationRecordResponseSchema>;
 
@@ -90,6 +93,66 @@ export const ObservationListResponseSchema = z.object({
   offset: z.number().int(),
 });
 export type ObservationListResponse = z.infer<typeof ObservationListResponseSchema>;
+
+/**
+ * ============================================================================
+ * 3a. ANALYSIS RUNS (whole-observation background scans)
+ * ============================================================================
+ */
+export const RunStatusSchema = z.enum([
+  'pending',
+  'running',
+  'completed',
+  'completed_with_warnings',
+  'failed',
+  'cancelled',
+]);
+export type RunStatus = z.infer<typeof RunStatusSchema>;
+
+export const RunSummarySchema = z.object({
+  tiles_scanned: z.number().int(),
+  cells_scanned: z.number().int(),
+  windows_evaluated: z.number().int(),
+  windows_flagged: z.number().int(),
+  hits_found: z.number().int(),
+  hits_not_promoted: z.number().int(),
+  candidates_saved: z.number().int(),
+  is_synthetic: z.boolean(),
+  duration_seconds: z.number(),
+});
+export type RunSummary = z.infer<typeof RunSummarySchema>;
+
+export const AnalysisRunSchema = z.object({
+  run_id: z.string(),
+  observation_id: z.string(),
+  status: RunStatusSchema,
+  stage: z.string(),
+  progress_fraction: z.number().min(0).max(1),
+  created_at: z.string(),
+  updated_at: z.string(),
+  completed_at: z.string().nullable().optional(),
+  config: z.record(z.string(), z.unknown()).default({}),
+  results_summary: RunSummarySchema.nullable().optional(),
+  error_message: z.string().nullable().optional(),
+  candidate_ids: z.array(z.string()).default([]),
+  warnings: z.array(z.string()).default([]),
+});
+export type AnalysisRun = z.infer<typeof AnalysisRunSchema>;
+
+export const AnalysisRunListResponseSchema = z.object({
+  items: z.array(AnalysisRunSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+});
+export type AnalysisRunListResponse = z.infer<typeof AnalysisRunListResponseSchema>;
+
+/** The run settings the UI sends; the server fills in every other default. */
+export interface RunConfigRequest {
+  detection?: { drift_integration?: { min_snr?: number; false_alarms_per_search?: number } };
+  max_candidates?: number;
+  apply_rfi_rules?: boolean;
+}
 
 /**
  * ============================================================================
@@ -241,258 +304,6 @@ export type SpectralSliceResponse = z.infer<typeof SpectralSliceResponseSchema>;
 
 /**
  * ============================================================================
- * 5. SIGNAL PROCESSING & RFI QUALITY ASSESSMENT SCHEMAS
- * ============================================================================
- */
-export const GlobalStatisticsSchema = z.object({
-  sample_count: z.number().int(),
-  finite_sample_count: z.number().int(),
-  non_finite_sample_count: z.number().int(),
-  mean: z.number().nullable().optional(),
-  std: z.number().nullable().optional(),
-  median: z.number(),
-  mad: z.number(),
-  robust_sigma: z.number(),
-  q25: z.number().nullable().optional(),
-  q75: z.number().nullable().optional(),
-  min: z.number().nullable().optional(),
-  max: z.number().nullable().optional(),
-});
-export type GlobalStatistics = z.infer<typeof GlobalStatisticsSchema>;
-
-export const IndicatorEvidenceSchema = z.object({
-  indicator_name: z.string(),
-  threshold_used: z.number(),
-  flagged_indices_count: z.number().int(),
-  flagged_fraction: z.number(),
-  summary: z.string(),
-  parameters: z.record(z.string(), z.unknown()).default({}),
-});
-export type IndicatorEvidence = z.infer<typeof IndicatorEvidenceSchema>;
-
-export const RfiAssessmentReportSchema = z.object({
-  channel_indicators: z.array(IndicatorEvidenceSchema).default([]),
-  time_indicators: z.array(IndicatorEvidenceSchema).default([]),
-  local_indicators: z.array(IndicatorEvidenceSchema).default([]),
-  summary_disclaimer: z.string(),
-  overall_rfi_impact: z.enum(['negligible', 'mild', 'moderate', 'severe']).default('negligible'),
-});
-export type RfiAssessmentReport = z.infer<typeof RfiAssessmentReportSchema>;
-
-export const TransformationRecordSchema = z.object({
-  transformation_type: z.string(),
-  applied_at_utc: z.string(),
-  parameters: z.record(z.string(), z.unknown()).default({}),
-  description: z.string(),
-});
-export type TransformationRecord = z.infer<typeof TransformationRecordSchema>;
-
-export const ProcessedObservationResponseSchema = z.object({
-  observation_id: z.string(),
-  matrix_shape: z.array(z.number().int()),
-  statistics: GlobalStatisticsSchema,
-  rfi_report: RfiAssessmentReportSchema,
-  primary_mask_flagged_count: z.number().int(),
-  primary_mask_flagged_fraction: z.number(),
-  reason_flag_counts: z.record(z.string(), z.number().int()).default({}),
-  sample_value_semantics: z.string().default('uncalibrated_detector_power'),
-  sample_value_unit: z.string().nullable().optional(),
-  has_transformed_values: z.boolean().default(false),
-  transformed_values: z.array(z.array(z.number().nullable())).nullable().optional(),
-  transformation_history: z.array(TransformationRecordSchema).default([]),
-  pipeline_version: z.string().default('1.0.0'),
-  warnings: z.array(z.string()).default([]),
-});
-export type ProcessedObservationResponse = z.infer<typeof ProcessedObservationResponseSchema>;
-
-/**
- * ============================================================================
- * 6. SCIENTIFIC ANOMALY DETECTION SCHEMAS
- * ============================================================================
- */
-export const AnalysisWindowSchema = z.object({
-  window_id: z.string(),
-  time_start: z.number().int(),
-  time_stop: z.number().int(),
-  freq_start: z.number().int(),
-  freq_stop: z.number().int(),
-  time_center_s: z.number().nullable().optional(),
-  time_span_s: z.number().nullable().optional(),
-  freq_center_hz: z.number().nullable().optional(),
-  bandwidth_hz: z.number().nullable().optional(),
-  valid_sample_count: z.number().int(),
-  flagged_sample_fraction: z.number(),
-  quality_warning: z.string().nullable().optional(),
-});
-export type AnalysisWindow = z.infer<typeof AnalysisWindowSchema>;
-
-export const DetectionEvidenceSchema = z.object({
-  detector_name: z.string(),
-  anomaly_score: z.number(),
-  threshold_used: z.number(),
-  is_anomalous: z.boolean(),
-  score_semantics: z.string().default('higher_indicates_more_anomalous'),
-  decision_rationale: z.string(),
-  parameters: z.record(z.string(), z.unknown()).default({}),
-});
-export type DetectionEvidence = z.infer<typeof DetectionEvidenceSchema>;
-
-export const AnomalousRegionSchema = z.object({
-  detection_id: z.string(),
-  window: AnalysisWindowSchema,
-  features: z.record(z.string(), z.number()),
-  baseline_evidence: DetectionEvidenceSchema.nullable().optional(),
-  isolation_forest_evidence: DetectionEvidenceSchema.nullable().optional(),
-  is_anomalous: z.boolean().default(true),
-});
-export type AnomalousRegion = z.infer<typeof AnomalousRegionSchema>;
-
-export const MergedRegionSchema = z.object({
-  merged_id: z.string(),
-  time_start: z.number().int(),
-  time_stop: z.number().int(),
-  freq_start: z.number().int(),
-  freq_stop: z.number().int(),
-  time_center_s: z.number().nullable().optional(),
-  freq_center_hz: z.number().nullable().optional(),
-  bandwidth_hz: z.number().nullable().optional(),
-  contributing_window_ids: z.array(z.string()).default([]),
-  max_anomaly_score: z.number(),
-  mean_anomaly_score: z.number(),
-});
-export type MergedRegion = z.infer<typeof MergedRegionSchema>;
-
-export const DetectionResponseSchema = z.object({
-  observation_id: z.string(),
-  analysis_run_id: z.string(),
-  matrix_shape: z.array(z.number().int()),
-  total_windows_evaluated: z.number().int(),
-  anomalous_regions: z.array(AnomalousRegionSchema).default([]),
-  merged_regions: z.array(MergedRegionSchema).nullable().optional(),
-  anomalous_fraction: z.number(),
-  pipeline_config: z.record(z.string(), z.unknown()),
-  provenance: z.record(z.string(), z.unknown()).default({}),
-  scientific_disclaimer: z.string(),
-});
-export type DetectionResponse = z.infer<typeof DetectionResponseSchema>;
-
-/**
- * ============================================================================
- * 7. DOPPLER DRIFT & TEMPORAL ANALYSIS SCHEMAS
- * ============================================================================
- */
-export const TrajectoryPointSchema = z.object({
-  time_index: z.number().int(),
-  freq_index: z.number().int(),
-  time_s: z.number().nullable().optional(),
-  freq_hz: z.number().nullable().optional(),
-  amplitude: z.number(),
-  snr: z.number(),
-  is_valid: z.boolean().default(true),
-});
-export type TrajectoryPoint = z.infer<typeof TrajectoryPointSchema>;
-
-export const FrequencyTrajectorySchema = z.object({
-  points: z.array(TrajectoryPointSchema).default([]),
-  total_points: z.number().int(),
-  valid_points: z.number().int(),
-  extraction_method: z.string(),
-  extraction_notes: z.string().default(''),
-  time_span_s: z.number().nullable().optional(),
-  frequency_span_hz: z.number().nullable().optional(),
-});
-export type FrequencyTrajectory = z.infer<typeof FrequencyTrajectorySchema>;
-
-export const DriftFitResultSchema = z.object({
-  drift_rate_hz_per_s: z.number().nullable().optional(),
-  drift_rate_index_slope: z.number(),
-  reference_frequency_hz: z.number().nullable().optional(),
-  reference_time_s: z.number().nullable().optional(),
-  uncertainty_hz_per_s: z.number().nullable().optional(),
-  r_squared: z.number().nullable().optional(),
-  residual_std_hz: z.number().nullable().optional(),
-  is_physical: z.boolean().default(true),
-  sample_count: z.number().int(),
-  fitted_trajectory_points: z.array(z.tuple([z.number(), z.number()])).default([]),
-  quality_warning: z.string().nullable().optional(),
-  drift_convention: z.string().default('df_over_dt_canonical_ascending'),
-});
-export type DriftFitResult = z.infer<typeof DriftFitResultSchema>;
-
-export const DriftHypothesisSchema = z.object({
-  drift_rate_hz_per_s: z.number(),
-  score: z.number(),
-  integrated_snr: z.number(),
-  peak_channel_index: z.number().int(),
-});
-export type DriftHypothesis = z.infer<typeof DriftHypothesisSchema>;
-
-export const DriftSearchResultSchema = z.object({
-  hypotheses_evaluated: z.number().int(),
-  best_drift_rate_hz_per_s: z.number(),
-  best_score: z.number(),
-  is_on_boundary: z.boolean(),
-  grid_step_hz_per_s: z.number(),
-  search_metric: z.string(),
-  top_hypotheses: z.array(DriftHypothesisSchema).default([]),
-  provenance: z.record(z.string(), z.unknown()).default({}),
-});
-export type DriftSearchResult = z.infer<typeof DriftSearchResultSchema>;
-
-export const DeDriftResultSchema = z.object({
-  applied_drift_rate_hz_per_s: z.number(),
-  reference_time_s: z.number(),
-  matrix_shape: z.array(z.number().int()),
-  clipped_energy_fraction: z.number(),
-  de_drifted_values: z.array(z.array(z.number())).nullable().optional(),
-  provenance: z.record(z.string(), z.unknown()).default({}),
-});
-export type DeDriftResult = z.infer<typeof DeDriftResultSchema>;
-
-export const TemporalCharacterizationSchema = z.object({
-  first_active_time_s: z.number().nullable().optional(),
-  last_active_time_s: z.number().nullable().optional(),
-  observed_duration_s: z.number().nullable().optional(),
-  valid_time_fraction: z.number(),
-  max_consecutive_gap_s: z.number().nullable().optional(),
-  temporal_persistence: z.number(),
-  temporal_variability: z.number(),
-  temporal_profile_snr: z.number(),
-  temporal_notes: z.string().default(''),
-});
-export type TemporalCharacterization = z.infer<typeof TemporalCharacterizationSchema>;
-
-export const RecurrenceComparisonRecordSchema = z.object({
-  observation_a_id: z.string(),
-  observation_b_id: z.string(),
-  is_compatible: z.boolean(),
-  frequency_delta_hz: z.number().nullable().optional(),
-  time_delta_days: z.number().nullable().optional(),
-  compatibility_score: z.number(),
-  criteria_evaluated: z.record(z.string(), z.unknown()).default({}),
-  notes: z.string().default(''),
-  warnings: z.array(z.string()).default([]),
-});
-export type RecurrenceComparisonRecord = z.infer<typeof RecurrenceComparisonRecordSchema>;
-
-export const AnalysisResponseSchema = z.object({
-  observation_id: z.string(),
-  analysis_run_id: z.string(),
-  target_region: z.record(z.string(), z.unknown()).nullable().optional(),
-  trajectory: FrequencyTrajectorySchema,
-  drift_estimate: DriftFitResultSchema,
-  drift_search: DriftSearchResultSchema.nullable().optional(),
-  dedrift: DeDriftResultSchema.nullable().optional(),
-  temporal: TemporalCharacterizationSchema,
-  recurrence: z.array(RecurrenceComparisonRecordSchema).nullable().optional(),
-  pipeline_config: z.record(z.string(), z.unknown()),
-  provenance: z.record(z.string(), z.unknown()).default({}),
-  scientific_disclaimer: z.string(),
-});
-export type AnalysisResponse = z.infer<typeof AnalysisResponseSchema>;
-
-/**
- * ============================================================================
  * 8. CANDIDATE MANAGEMENT & EVIDENCE DOSSIER SCHEMAS
  * ============================================================================
  */
@@ -515,6 +326,8 @@ export const EvidenceTypeSchema = z.enum([
   'drift',
   'temporal',
   'recurrence',
+  'cadence',
+  'rfi_rule',
 ]);
 export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
 
@@ -602,34 +415,6 @@ export const CandidateListResponseSchema = z.object({
 });
 export type CandidateListResponse = z.infer<typeof CandidateListResponseSchema>;
 
-export const CandidateDossierSchema = z.object({
-  dossier_id: z.string(),
-  generated_at_utc: z.string(),
-  candidate_id: z.string(),
-  assessment_version: z.number().int(),
-  candidate: CandidateSchema,
-  assessment: CandidateAssessmentSchema,
-  executive_summary: z.string(),
-  reproducibility_appendix: z.record(z.string(), z.unknown()),
-  scientific_disclaimer: z.string(),
-});
-export type CandidateDossier = z.infer<typeof CandidateDossierSchema>;
-
-export const CreateCandidateRequestSchema = z.object({
-  observation_id: z.string(),
-  target_region: z.object({
-    time_start: z.number().int(),
-    time_stop: z.number().int(),
-    freq_start: z.number().int(),
-    freq_stop: z.number().int(),
-  }),
-  detection_id: z.string().nullable().optional(),
-  physical_coordinates: z.record(z.string(), z.unknown()).nullable().optional(),
-  scoring_config: z.record(z.string(), z.unknown()).nullable().optional(),
-  is_synthetic: z.boolean().default(false).optional(),
-});
-export type CreateCandidateRequest = z.infer<typeof CreateCandidateRequestSchema>;
-
 export const ReviewCandidateRequestSchema = z.object({
   new_status: CandidateStatusSchema,
   reviewer_id: z.string().default('analyst').optional(),
@@ -674,10 +459,3 @@ export const SignalSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type Signal = z.infer<typeof SignalSchema>;
-
-export const SpectrumDataPointSchema = z.object({
-  frequencyMHz: z.number(),
-  amplitudeDb: z.number(),
-  phaseRad: z.number().optional(),
-});
-export type SpectrumDataPoint = z.infer<typeof SpectrumDataPointSchema>;

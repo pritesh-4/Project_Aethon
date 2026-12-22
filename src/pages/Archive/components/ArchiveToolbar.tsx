@@ -28,7 +28,6 @@ export function ArchiveToolbar({
       searchQuery: '',
       dateFilter: 'ALL',
       statusFilter: 'ALL',
-      anomalyFilter: 'ALL',
       priorityFilter: 'ALL',
       sortBy: 'newest',
     });
@@ -125,10 +124,9 @@ export function ArchiveToolbar({
             >
               <option value="ALL">All statuses</option>
               <option value="review">Under review</option>
-              <option value="candidate">Candidate event</option>
-              <option value="analyzed">Analyzed</option>
-              <option value="archived">Archived</option>
-              <option value="error">Failed</option>
+              <option value="candidate">Has candidates</option>
+              <option value="analyzed">Analyzed, nothing found</option>
+              <option value="stored">Not analyzed</option>
             </select>
           </div>
 

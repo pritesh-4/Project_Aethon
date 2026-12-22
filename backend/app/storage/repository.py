@@ -48,6 +48,7 @@ class ObservationRepository:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA foreign_keys=ON;")
         try:
             yield conn
             conn.commit()
@@ -177,10 +178,11 @@ class ObservationRepository:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
-                SELECT
-                    id, original_filename, format, file_size_bytes, sha256,
-                    ingested_at, status, file_rel_path, metadata_json,
-                    provenance_json, warnings_json
+                SELECT *, (
+                    SELECT MAX(completed_at) FROM analysis_runs
+                    WHERE observation_id = observations.id
+                      AND status IN ('completed', 'completed_with_warnings')
+                ) AS last_analyzed_at
                 FROM observations
                 WHERE id = ?
                 """,
@@ -198,10 +200,11 @@ class ObservationRepository:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
-                SELECT
-                    id, original_filename, format, file_size_bytes, sha256,
-                    ingested_at, status, file_rel_path, metadata_json,
-                    provenance_json, warnings_json
+                SELECT *, (
+                    SELECT MAX(completed_at) FROM analysis_runs
+                    WHERE observation_id = observations.id
+                      AND status IN ('completed', 'completed_with_warnings')
+                ) AS last_analyzed_at
                 FROM observations
                 WHERE sha256 = ?
                 ORDER BY ingested_at DESC
@@ -221,10 +224,11 @@ class ObservationRepository:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
-                SELECT
-                    id, original_filename, format, file_size_bytes, sha256,
-                    ingested_at, status, file_rel_path, metadata_json,
-                    provenance_json, warnings_json
+                SELECT *, (
+                    SELECT MAX(completed_at) FROM analysis_runs
+                    WHERE observation_id = observations.id
+                      AND status IN ('completed', 'completed_with_warnings')
+                ) AS last_analyzed_at
                 FROM observations
                 WHERE id = ?
                 """,
@@ -264,10 +268,11 @@ class ObservationRepository:
 
             cursor = conn.execute(
                 """
-                SELECT
-                    id, original_filename, format, file_size_bytes, sha256,
-                    ingested_at, status, file_rel_path, metadata_json,
-                    provenance_json, warnings_json
+                SELECT *, (
+                    SELECT MAX(completed_at) FROM analysis_runs
+                    WHERE observation_id = observations.id
+                      AND status IN ('completed', 'completed_with_warnings')
+                ) AS last_analyzed_at
                 FROM observations
                 ORDER BY ingested_at DESC
                 LIMIT ? OFFSET ?
@@ -306,6 +311,7 @@ class ObservationRepository:
             metadata=metadata,
             provenance=provenance,
             warnings=warnings,
+            last_analyzed_at=row["last_analyzed_at"],
         )
 
     # -------------------------------------------------------------------------
@@ -388,7 +394,7 @@ class ObservationRepository:
                 UPDATE analysis_runs
                 SET status = 'running', stage = ?, progress_fraction = ?,
                     updated_at = ?, warnings_json = ?
-                WHERE run_id = ?
+                WHERE run_id = ? AND status IN ('pending', 'running')
                 """,
                 (stage, clamped_progress, now, json.dumps(warns), run_id),
             )
@@ -463,6 +469,48 @@ class ObservationRepository:
             )
 
         return self.get_analysis_run(run_id)
+
+    def cancel_analysis_run(self, run_id: str) -> None:
+        """Mark a run as cancelled unless it has already finished."""
+        now = datetime.now(UTC).isoformat()
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE analysis_runs
+                SET status = 'cancelled', updated_at = ?, completed_at = ?
+                WHERE run_id = ? AND status IN ('pending', 'running')
+                """,
+                (now, now, run_id),
+            )
+
+    def requeue_analysis_run(self, run_id: str, note: str | None = None) -> None:
+        """Put an unfinished run back to the start, recording why if it lost work."""
+        record = self.get_analysis_run(run_id)
+        if record is None:
+            return
+        warnings = [*record.warnings, note] if note else record.warnings
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE analysis_runs
+                SET status = 'pending', progress_fraction = 0.0, updated_at = ?, warnings_json = ?
+                WHERE run_id = ? AND status IN ('pending', 'running')
+                """,
+                (datetime.now(UTC).isoformat(), json.dumps(warnings), run_id),
+            )
+
+    def list_active_runs(self, observation_id: str | None = None) -> list[AnalysisRunRecord]:
+        """Runs that are waiting or running, oldest first."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM analysis_runs
+                WHERE status IN ('pending', 'running') AND (? IS NULL OR observation_id = ?)
+                ORDER BY created_at
+                """,
+                (observation_id, observation_id),
+            ).fetchall()
+        return [self._row_to_analysis_run(row) for row in rows]
 
     def get_analysis_run(self, run_id: str) -> AnalysisRunRecord | None:
         """Retrieve durable analysis run by UUID."""

@@ -2,6 +2,7 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
@@ -79,10 +80,22 @@ test.before(async () => {
   if (!backendHealthy) {
     const backendRoot = path.resolve('backend');
     const pyBinary = resolvePythonBinary();
+    const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'aethon-e2e-'));
     backendProcess = spawn(
       pyBinary,
       ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
-      { cwd: backendRoot, stdio: 'ignore' }
+      {
+        cwd: backendRoot,
+        stdio: 'ignore',
+        // Never write test data into the developer's own database
+        env: {
+          ...process.env,
+          DATA_DIR: storage,
+          OBSERVATIONS_DIR: path.join(storage, 'observations'),
+          TEMP_UPLOAD_DIR: path.join(storage, 'tmp'),
+          DB_PATH: path.join(storage, 'aethon.db'),
+        },
+      }
     );
     let backendSpawnError: Error | null = null;
     backendProcess.once('error', (error: Error) => {
@@ -359,11 +372,6 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
           data: {
             observation_id: obsId,
             target_region: { time_start: 0, time_stop: 4, freq_start: 0, freq_stop: 8 },
-            physical_coordinates: {
-              center_frequency_hz: 1420405750.0,
-              bandwidth_hz: 2500.0,
-              duration_seconds: 4.0,
-            },
             is_synthetic: true,
           },
         });

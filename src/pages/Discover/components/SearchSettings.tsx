@@ -38,7 +38,7 @@ export function SearchSettings({ config, onChange, disabled = false }: SearchSet
             </span>
             <span className="text-[#D6D2C9]">·</span>
             <span className="text-[#56616A]">
-              {config.rejectTerrestrialRfi ? 'RFI rejection active' : 'RFI rejection bypassed'}
+              {config.rejectTerrestrialRfi ? 'Interference rules on' : 'Interference rules off'}
             </span>
           </div>
         </div>
@@ -88,7 +88,7 @@ export function SearchSettings({ config, onChange, disabled = false }: SearchSet
                 >
                   <span className="text-xs font-semibold block text-[#17202A]">Standard</span>
                   <span className="text-[11px] text-[#56616A] block mt-0.5 leading-snug">
-                    Target persistent coherent carriers.
+                    About one false track per thousand searched blocks.
                   </span>
                 </button>
 
@@ -107,7 +107,7 @@ export function SearchSettings({ config, onChange, disabled = false }: SearchSet
                     High sensitivity
                   </span>
                   <span className="text-[11px] text-[#56616A] block mt-0.5 leading-snug">
-                    Detect faint transient anomalies.
+                    Finds fainter tracks, with about 100 times more false ones.
                   </span>
                 </button>
               </div>
@@ -116,17 +116,17 @@ export function SearchSettings({ config, onChange, disabled = false }: SearchSet
             {/* Control 2: RFI Filter */}
             <div className="space-y-2">
               <span className="block text-[11px] font-mono uppercase tracking-wider text-[#7E8B96]">
-                Interference filtering
+                Interference
               </span>
 
               <div className="flex items-center justify-between p-3 rounded-[3px] border border-[#D6D2C9] bg-[#FAF8F5]">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17202A]">
                     <ShieldCheck className="h-3.5 w-3.5 text-[#3D7D54]" />
-                    <span>Terrestrial RFI rejection</span>
+                    <span>Terrestrial interference rules</span>
                   </div>
                   <span className="text-[11px] text-[#56616A] block">
-                    Filters known satellite beacons and ground stations.
+                    Lowers the priority of signals in known transmitter bands. Nothing is deleted.
                   </span>
                 </div>
 
@@ -141,7 +141,7 @@ export function SearchSettings({ config, onChange, disabled = false }: SearchSet
                       : 'bg-[#EAE7E0] text-[#56616A] border border-[#D6D2C9]'
                   }`}
                 >
-                  {config.rejectTerrestrialRfi ? 'FILTER ON' : 'BYPASS'}
+                  {config.rejectTerrestrialRfi ? 'ON' : 'OFF'}
                 </button>
               </div>
             </div>

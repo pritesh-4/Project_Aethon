@@ -1,13 +1,12 @@
 """Observation ingestion and querying API endpoints."""
 
-from pathlib import Path
-
 import numpy as np
 from fastapi import (
     APIRouter,
     File,
     Query,
     Request,
+    Response,
     UploadFile,
     status,
 )
@@ -16,19 +15,18 @@ from fastapi import (
 )
 
 from app.analysis.service import AnalysisService
-from app.core.config import settings as default_settings
+from app.api.deps import get_repository, get_run_manager, get_settings, get_slice_service
 from app.detection.service import DetectionService
-from app.ingestion.exceptions import ObservationNotFoundError
+from app.ingestion.exceptions import AnalysisRunNotFoundError, ObservationNotFoundError
 from app.ingestion.service import IngestionService
+from app.pipeline.config import RunConfig
 from app.processing.pipeline import ProcessingService
-from app.representation.service import SliceService
 from app.schemas.analysis import AnalysisRequestPayload, AnalysisResponse
 from app.schemas.detection import DetectionRequestPayload, DetectionResponse
 from app.schemas.error import ApiErrorResponse
 from app.schemas.observations import (
     AnalysisRunListResponse,
     AnalysisRunRecord,
-    CreateAnalysisRunRequest,
     ObservationListResponse,
     ObservationRecordResponse,
 )
@@ -36,26 +34,10 @@ from app.schemas.processing import (
     ProcessedObservationResponse,
     ProcessingRequestPayload,
 )
+from app.schemas.runs import CreateAnalysisRunRequest
 from app.schemas.slice import SpectralSliceResponse
-from app.storage.repository import ObservationRepository
 
 router = APIRouter(prefix="/observations", tags=["Observations"])
-
-
-def _get_repository(request: Request) -> ObservationRepository:
-    """Retrieve repository initialized from current application settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    return ObservationRepository(
-        db_path=Path(app_settings.db_path),
-        observations_dir=Path(app_settings.observations_dir),
-    )
-
-
-def _get_ingestion_service(request: Request) -> IngestionService:
-    """Retrieve ingestion service initialized from current application settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    repo = _get_repository(request)
-    return IngestionService(settings=app_settings, repository=repo)
 
 
 @router.post(
@@ -71,6 +53,10 @@ def _get_ingestion_service(request: Request) -> IngestionService:
         "and indexes the observation record."
     ),
     responses={
+        200: {
+            "description": "The same file was ingested before; its observation is returned",
+            "model": ObservationRecordResponse,
+        },
         201: {
             "description": "Observation successfully ingested and indexed",
             "model": ObservationRecordResponse,
@@ -91,14 +77,18 @@ def _get_ingestion_service(request: Request) -> IngestionService:
 )
 async def ingest_observation(
     request: Request,
+    response: Response,
     file: UploadFile = File(
         ...,
         description="Raw scientific observation file (.fil, .fits, or .fit)",
     ),
 ) -> ObservationRecordResponse:
     """Handle multipart file upload, validate scientific content, and persist observation."""
-    service = _get_ingestion_service(request)
-    return await service.ingest_file(file)
+    service = IngestionService(settings=get_settings(request), repository=get_repository(request))
+    record = await service.ingest_file(file)
+    if record.is_duplicate:
+        response.status_code = status.HTTP_200_OK
+    return record
 
 
 @router.get(
@@ -129,7 +119,7 @@ def list_observations(
     ),
 ) -> ObservationListResponse:
     """Retrieve persisted observations with pagination."""
-    repository = _get_repository(request)
+    repository = get_repository(request)
     items, total = repository.list_observations(limit=limit, offset=offset)
     return ObservationListResponse(
         items=items,
@@ -165,18 +155,11 @@ def get_observation(
     ),
 ) -> ObservationRecordResponse:
     """Retrieve an observation record by its UUID."""
-    repository = _get_repository(request)
+    repository = get_repository(request)
     record = repository.get_observation(observation_id)
     if record is None:
         raise ObservationNotFoundError(observation_id=observation_id)
     return record
-
-
-def _get_slice_service(request: Request) -> SliceService:
-    """Retrieve slice service initialized from current application settings."""
-    app_settings = getattr(request.app.state, "settings", default_settings)
-    repo = _get_repository(request)
-    return SliceService(repository=repo, settings=app_settings)
 
 
 @router.get(
@@ -238,7 +221,7 @@ def get_observation_slice(
     ),
 ) -> SpectralSliceResponse:
     """Extract bounded spectral slice adhering to AETHON canonical data contract."""
-    service = _get_slice_service(request)
+    service = get_slice_service(request)
     return service.get_slice(
         observation_id=observation_id,
         time_start=time_start,
@@ -274,7 +257,7 @@ def process_observation(
 ) -> ProcessedObservationResponse:
     """Run processing pipeline on a bounded observation slice."""
     req_payload = payload or ProcessingRequestPayload()
-    slice_service = _get_slice_service(request)
+    slice_service = get_slice_service(request)
 
     canonical_slice = slice_service.get_canonical_slice(
         observation_id=observation_id,
@@ -345,7 +328,7 @@ def detect_observation_anomalies(
 ) -> DetectionResponse:
     """Run anomaly detection pipeline on a bounded observation slice."""
     req_payload = payload or DetectionRequestPayload()
-    slice_service = _get_slice_service(request)
+    slice_service = get_slice_service(request)
 
     canonical_slice = slice_service.get_canonical_slice(
         observation_id=observation_id,
@@ -392,7 +375,7 @@ def analyze_observation_drift(
 ) -> AnalysisResponse:
     """Run Doppler drift and temporal analysis on a bounded observation slice."""
     req_payload = payload or AnalysisRequestPayload()
-    slice_service = _get_slice_service(request)
+    slice_service = get_slice_service(request)
 
     canonical_slice = slice_service.get_canonical_slice(
         observation_id=observation_id,
@@ -421,29 +404,56 @@ def analyze_observation_drift(
     "/{observation_id}/runs",
     status_code=status.HTTP_201_CREATED,
     response_model=AnalysisRunRecord,
-    summary="Create or register durable analysis execution run",
-    description="Registers a new analysis run or idempotently retrieves an existing run by ID.",
+    summary="Analyse the whole observation in the background",
+    description=(
+        "Queues one run that scans every channel and time sample, measures drift and data quality "
+        "of each signal, applies the interference rules and saves scored candidates. Poll the "
+        "returned run for progress. Repeating a request returns the run that is already active."
+    ),
     responses={
+        status.HTTP_200_OK: {"model": AnalysisRunRecord, "description": "Existing run returned"},
         status.HTTP_404_NOT_FOUND: {"model": ApiErrorResponse},
+        status.HTTP_409_CONFLICT: {"model": ApiErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ApiErrorResponse},
     },
 )
 def create_observation_analysis_run(
     request: Request,
+    response: Response,
     observation_id: str = PathParam(..., description="Target observation UUID"),
     payload: CreateAnalysisRunRequest | None = None,
 ) -> AnalysisRunRecord:
-    """Create a durable analysis run record associated with this observation."""
-    repo = _get_repository(request)
-    obs = repo.get_internal_record(observation_id)
-    if not obs:
-        raise ObservationNotFoundError(f"Observation {observation_id} not found")
-
-    req_payload = payload or CreateAnalysisRunRequest()
-    return repo.create_analysis_run(
-        observation_id=observation_id,
-        run_id=req_payload.run_id,
-        config=req_payload.config,
+    """Start a background run for this observation."""
+    record, is_new = get_run_manager(request).start(
+        observation_id,
+        payload.config if payload else RunConfig(),
+        payload.run_id if payload else None,
     )
+    if not is_new:
+        response.status_code = status.HTTP_200_OK
+    return record
+
+
+@router.post(
+    "/{observation_id}/runs/{run_id}/cancel",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=AnalysisRunRecord,
+    summary="Cancel an analysis run",
+    description=(
+        "Asks a run to stop. A running scan stops within about a second and saves no candidates; "
+        "a finished run is returned unchanged."
+    ),
+    responses={status.HTTP_404_NOT_FOUND: {"model": ApiErrorResponse}},
+)
+def cancel_observation_analysis_run(
+    request: Request,
+    observation_id: str = PathParam(..., description="Target observation UUID"),
+    run_id: str = PathParam(..., description="Target run UUID"),
+) -> AnalysisRunRecord:
+    """Request cancellation and return the current state of the run."""
+    get_observation_analysis_run(request, observation_id, run_id)
+    get_run_manager(request).cancel(run_id)
+    return get_observation_analysis_run(request, observation_id, run_id)
 
 
 @router.get(
@@ -460,7 +470,7 @@ def list_observation_analysis_runs(
     offset: int = Query(default=0, ge=0),
 ) -> AnalysisRunListResponse:
     """List durable execution runs for observation."""
-    repo = _get_repository(request)
+    repo = get_repository(request)
     items, total = repo.list_analysis_runs(
         observation_id=observation_id,
         limit=limit,
@@ -490,13 +500,8 @@ def get_observation_analysis_run(
     run_id: str = PathParam(..., description="Target run UUID"),
 ) -> AnalysisRunRecord:
     """Retrieve execution record status and lifecycle stage."""
-    repo = _get_repository(request)
+    repo = get_repository(request)
     run_record = repo.get_analysis_run(run_id)
     if not run_record or run_record.observation_id != observation_id:
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Analysis run {run_id} not found for observation {observation_id}",
-        )
+        raise AnalysisRunNotFoundError(run_id)
     return run_record

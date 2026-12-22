@@ -90,11 +90,6 @@ async function getOrSeedCandidateId(): Promise<string> {
       freq_start: 0,
       freq_stop: 8,
     },
-    physical_coordinates: {
-      center_frequency_hz: 1420405750.0,
-      bandwidth_hz: 2500.0,
-      duration_seconds: 4.0,
-    },
     is_synthetic: true,
   };
 

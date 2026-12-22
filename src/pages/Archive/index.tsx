@@ -1,16 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageTransition } from '@/components/ui/motion.tsx';
-import { api } from '@/lib/api.ts';
-import type { ObservationRecordResponse, CandidateResponse } from '@/types/schemas.ts';
+import { api, fetchAllPages } from '@/lib/api.ts';
+import { candidateFacts } from '@/lib/candidates.ts';
+import type { Candidate, ObservationRecordResponse } from '@/types/schemas.ts';
 
-import type {
-  ArchivedObservation,
-  ArchiveFilterState,
-  ArchivedCandidateEvent,
-  ArchiveSummaryStats,
-  CandidatePriority,
-} from './types.ts';
+import type { ArchivedObservation, ArchiveFilterState, ArchiveSummaryStats } from './types.ts';
 
 import { ArchiveHeader } from './components/ArchiveHeader.tsx';
 import { ArchiveToolbar } from './components/ArchiveToolbar.tsx';
@@ -18,116 +13,62 @@ import { ArchiveTimeline } from './components/ArchiveTimeline.tsx';
 import { ObservationDrawer } from './components/ObservationDrawer.tsx';
 import { ArchiveEmptyState } from './components/ArchiveEmptyState.tsx';
 
-function mapObservationToArchived(
-  obs: ObservationRecordResponse,
-  linkedCandidates: CandidateResponse[] = []
-): ArchivedObservation {
-  const fRef = obs.metadata?.frequency_reference_mhz ?? null;
-  const bw = obs.metadata?.bandwidth_mhz ?? null;
-  const sampleCount = obs.metadata?.time_sample_count ?? null;
-  const dt = obs.metadata?.time_step_seconds ?? null;
-  let durationSec: number | null = null;
-  let durationString = '—';
-  if (sampleCount != null && dt != null) {
-    durationSec = Math.round(sampleCount * dt);
-    const minutes = Math.floor(durationSec / 60);
-    const seconds = durationSec % 60;
-    durationString = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
+const NO_FILTERS: ArchiveFilterState = {
+  searchQuery: '',
+  dateFilter: 'ALL',
+  statusFilter: 'ALL',
+  priorityFilter: 'ALL',
+  sortBy: 'newest',
+};
 
-  const candidatesMapped: ArchivedCandidateEvent[] = linkedCandidates.map((c, idx) => {
-    const score =
-      typeof c.current_assessment?.overall_score === 'number'
-        ? c.current_assessment.overall_score / 100
-        : null;
-    const driftEvidence = c.evidence_items?.find((e) => e.evidence_type === 'drift');
-    const drift =
-      typeof driftEvidence?.scores_or_parameters?.drift_rate_hz_per_s === 'number'
-        ? (driftEvidence.scores_or_parameters.drift_rate_hz_per_s as number)
-        : null;
-    const snr =
-      typeof driftEvidence?.scores_or_parameters?.snr === 'number'
-        ? (driftEvidence.scores_or_parameters.snr as number)
-        : null;
+const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
 
-    let bwKHz: number | null = null;
-    let freqMHz: number | null = null;
-    if (obs.metadata?.channel_spacing_mhz && c.target_region) {
-      const chSpacing = obs.metadata.channel_spacing_mhz * 1000;
-      bwKHz =
-        Math.round(
-          Math.abs(c.target_region.freq_stop - c.target_region.freq_start) * chSpacing * 10
-        ) / 10;
-      if (fRef != null) {
-        freqMHz =
-          fRef +
-          ((c.target_region.freq_start + c.target_region.freq_stop) / 2) *
-            obs.metadata.channel_spacing_mhz;
-      }
-    }
+const toUtc = (iso: string) => `${iso.replace('T', ' ').slice(0, 19)} UTC`;
 
-    const priority: CandidatePriority =
-      score != null ? (score > 0.8 ? 'HIGH' : score > 0.5 ? 'MEDIUM' : 'LOW') : 'LOW';
+function durationOf(samples?: number | null, step?: number | null): string | null {
+  if (samples == null || step == null) return null;
+  const total = samples * step;
+  if (total < 60) return `${Number(total.toPrecision(3))} s`;
+  return `${Math.floor(total / 60)} min ${Math.round(total % 60)} s`;
+}
 
-    return {
-      id: `C${String(idx + 1).padStart(2, '0')}`,
-      fullId: c.candidate_id,
-      signalId: c.candidate_id,
-      label: `C${String(idx + 1).padStart(2, '0')}`,
-      priority,
-      frequencyMHz: freqMHz,
-      bandwidthKHz: bwKHz,
-      driftRateHzPerSec: drift,
-      snrDb: snr != null ? Math.round(snr * 10) / 10 : null,
-      anomalyScore: score,
-      classification: undefined,
-    };
-  });
-
-  const highPriority = candidatesMapped.filter((c) => c.priority === 'HIGH').length;
-  const dateStr = obs.ingested_at.split('T')[0] || new Date().toISOString().split('T')[0];
-
+function toArchived(obs: ObservationRecordResponse, linked: Candidate[]): ArchivedObservation {
+  const meta = obs.metadata;
+  const candidates = linked
+    .map((c) => ({
+      id: c.candidate_id,
+      status: c.status,
+      facts: candidateFacts(c),
+      region: c.target_region,
+    }))
+    .sort((a, b) => (b.facts.score ?? 0) - (a.facts.score ?? 0));
   return {
     id: obs.id,
-    date: dateStr,
-    timestamp: obs.ingested_at.replace('T', ' ').slice(0, 19) + ' UTC',
-    targetName: obs.metadata?.source_name || obs.original_filename,
-    telescope: obs.metadata?.telescope_name || 'Radio Telescope',
-    coordinates: {
-      ra: obs.metadata?.ra_str || null,
-      dec: obs.metadata?.dec_str || null,
-    },
-    frequency: fRef,
-    bandwidth: bw,
-    duration: durationSec,
-    durationString,
-    sampleCount,
-    anomalousRegions: candidatesMapped.length,
-    highPriorityCandidates: highPriority,
-    anomalyIndex:
-      candidatesMapped.length > 0 && candidatesMapped[0].anomalyScore != null
-        ? candidatesMapped[0].anomalyScore
-        : null,
-    status:
-      candidatesMapped.length > 0
+    date: obs.ingested_at.slice(0, 10),
+    timestamp: toUtc(obs.ingested_at),
+    targetName: meta.source_name || obs.original_filename,
+    telescope: meta.telescope_name || 'Telescope not recorded',
+    coordinates: { ra: meta.ra_str ?? null, dec: meta.dec_str ?? null },
+    referenceMHz: meta.frequency_reference_mhz ?? null,
+    bandwidthMHz: meta.bandwidth_mhz ?? null,
+    durationString: durationOf(meta.time_sample_count, meta.time_step_seconds),
+    sampleCount: meta.time_sample_count ?? null,
+    channelCount: meta.channel_count ?? null,
+    status: candidates.some((c) => c.status === 'under_review')
+      ? 'review'
+      : candidates.length > 0
         ? 'candidate'
-        : obs.status === 'processed'
+        : obs.last_analyzed_at
           ? 'analyzed'
-          : 'archived',
-    topCandidate: candidatesMapped[0]?.fullId,
-    candidates: candidatesMapped,
-    modelVersion: '1.0.0',
-    modelName: 'AETHON-DSP',
-    analysisMode: 'SPECTRAL_DRIFT',
-    pipelineStatus: obs.status.toUpperCase(),
-    analysisTimeMs: null,
-    provenance: {
-      ingestedTime: obs.ingested_at,
-      preprocessedTime: obs.status === 'processed' ? obs.ingested_at : 'Pending',
-      analyzedTime: obs.status === 'processed' ? obs.ingested_at : 'Pending',
-      candidatesGeneratedTime: candidatesMapped.length > 0 ? obs.ingested_at : 'None',
-    },
-    notes: `Ingested from ${obs.original_filename} (${obs.format.toUpperCase()}, ${Math.round(obs.file_size_bytes / 1024)} KB, SHA256: ${obs.sha256.slice(0, 10)}...)`,
+          : 'stored',
+    candidates,
+    isSynthetic: obs.is_synthetic ?? false,
+    lastAnalyzed: obs.last_analyzed_at ? toUtc(obs.last_analyzed_at) : null,
+    filename: obs.original_filename,
+    fileSizeBytes: obs.file_size_bytes,
+    sha256: obs.sha256,
+    parser: `${obs.provenance.parser_name} ${obs.provenance.parser_version}`,
+    warnings: obs.warnings,
   };
 }
 
@@ -139,14 +80,8 @@ export default function ArchivePage() {
   const [observations, setObservations] = useState<ArchivedObservation[]>([]);
 
   // Filter state
-  const [filters, setFilters] = useState<ArchiveFilterState>({
-    searchQuery: '',
-    dateFilter: 'ALL',
-    statusFilter: 'ALL',
-    anomalyFilter: 'ALL',
-    priorityFilter: 'ALL',
-    sortBy: 'newest',
-  });
+  const [filters, setFilters] = useState<ArchiveFilterState>(NO_FILTERS);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Selected observation ID state
   const [selectedIdState, setSelectedIdState] = useState<string>('');
@@ -155,40 +90,33 @@ export default function ArchivePage() {
   useEffect(() => {
     let isMounted = true;
 
-    Promise.allSettled([
-      api.getObservations({ limit: 100 }),
-      api.getCandidates({ limit: 100 }),
-    ]).then(([obsResult, candResult]) => {
-      if (!isMounted) return;
-
-      if (
-        obsResult.status === 'fulfilled' &&
-        obsResult.value.items &&
-        obsResult.value.items.length > 0
-      ) {
-        const allCands = candResult.status === 'fulfilled' ? candResult.value.items : [];
-        const mapped = obsResult.value.items.map((obs) => {
-          const linked = allCands.filter((c) => c.source_observation_ids.includes(obs.id));
-          return mapObservationToArchived(obs, linked);
-        });
-
-        setObservations(mapped);
-        if (mapped.length > 0) {
-          setSelectedIdState((curr) => {
-            if (requestedId && mapped.some((m) => m.id === requestedId)) return requestedId;
-            if (mapped.some((m) => m.id === curr)) return curr;
-            return mapped[0].id;
-          });
+    Promise.all([
+      fetchAllPages(api.getObservations),
+      fetchAllPages(api.getCandidates).catch(() => {
+        if (isMounted) setLoadError('Candidates could not be loaded, so none are shown here.');
+        return [] as Candidate[];
+      }),
+    ])
+      .then(([records, candidates]) => {
+        if (!isMounted) return;
+        const linked = new Map<string, Candidate[]>();
+        for (const candidate of candidates) {
+          for (const id of candidate.source_observation_ids) {
+            linked.set(id, [...(linked.get(id) ?? []), candidate]);
+          }
         }
-      } else {
-        setObservations([]);
-      }
-    });
+        const mapped = records.map((record) => toArchived(record, linked.get(record.id) ?? []));
+        setObservations(mapped);
+        setSelectedIdState((current) => current || (mapped[0]?.id ?? ''));
+      })
+      .catch((error: unknown) => {
+        if (isMounted) setLoadError(api.normalizeApiError(error).message);
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [requestedId]);
+  }, []);
 
   // Selected ID preference: URL search param if valid, otherwise internal state
   const selectedId = useMemo(() => {
@@ -202,26 +130,15 @@ export default function ArchivePage() {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
   // Dynamic Archive Stats computed from active observations
-  const archiveStats: ArchiveSummaryStats = useMemo(() => {
-    const total = observations.length;
-    const analyzed = observations.filter(
-      (o) => o.status === 'analyzed' || o.status === 'candidate'
-    ).length;
-    const candidateEvents = observations.reduce((acc, o) => acc + o.candidates.length, 0);
-    const flaggedForReview = observations.filter(
-      (o) => o.status === 'review' || o.highPriorityCandidates > 0
-    ).length;
-    const anomalous = observations.filter((o) => o.anomalousRegions > 0).length;
-    const highPriority = observations.reduce((acc, o) => acc + o.highPriorityCandidates, 0);
-    return {
-      totalObservations: total,
-      analyzed,
-      candidateEvents,
-      flaggedForReview,
-      anomalous,
-      highPriority,
-    };
-  }, [observations]);
+  const archiveStats: ArchiveSummaryStats = useMemo(
+    () => ({
+      totalObservations: observations.length,
+      analyzed: observations.filter((o) => o.lastAnalyzed != null).length,
+      candidateEvents: observations.reduce((sum, o) => sum + o.candidates.length, 0),
+      flaggedForReview: observations.filter((o) => o.status === 'review').length,
+    }),
+    [observations]
+  );
 
   // Available unique dates
   const availableDates = useMemo(() => {
@@ -239,15 +156,10 @@ export default function ArchivePage() {
           const matchesId = obs.id.toLowerCase().includes(q);
           const matchesTarget = obs.targetName.toLowerCase().includes(q);
           const matchesTelescope = obs.telescope.toLowerCase().includes(q);
-          const matchesFreq = obs.frequency != null && obs.frequency.toString().includes(q);
+          const matchesFreq = obs.referenceMHz != null && obs.referenceMHz.toString().includes(q);
           const matchesDate = obs.date.includes(q);
           const matchesStatus = obs.status.toLowerCase().includes(q);
-          const matchesCandidates = obs.candidates.some(
-            (c) =>
-              c.id.toLowerCase().includes(q) ||
-              c.fullId.toLowerCase().includes(q) ||
-              (c.classification && c.classification.toLowerCase().includes(q))
-          );
+          const matchesCandidates = obs.candidates.some((c) => c.id.toLowerCase().includes(q));
           if (
             !matchesId &&
             !matchesTarget &&
@@ -271,21 +183,10 @@ export default function ArchivePage() {
           return false;
         }
 
-        // 4. Anomaly Filter
-        if (filters.anomalyFilter === 'ANOMALOUS' && obs.anomalousRegions <= 0) {
-          return false;
-        }
-        if (filters.anomalyFilter === 'HIGH' && obs.anomalousRegions < 10) {
-          return false;
-        }
-        if (filters.anomalyFilter === 'NONE' && obs.anomalousRegions !== 0) {
-          return false;
-        }
-
-        // 5. Priority Filter
+        // 4. Priority Filter
         if (filters.priorityFilter !== 'ALL') {
           const hasPriorityCandidate = obs.candidates.some(
-            (c) => c.priority === filters.priorityFilter
+            (c) => c.facts.priority === filters.priorityFilter
           );
           if (!hasPriorityCandidate) return false;
         }
@@ -298,19 +199,12 @@ export default function ArchivePage() {
             return b.timestamp.localeCompare(a.timestamp);
           case 'oldest':
             return a.timestamp.localeCompare(b.timestamp);
-          case 'anomalyIndex':
-            return (b.anomalyIndex ?? 0) - (a.anomalyIndex ?? 0);
           case 'candidateCount':
             return b.candidates.length - a.candidates.length;
           case 'priority': {
-            const priorityVal = (obs: ArchivedObservation) => {
-              if (obs.status === 'review') return 4;
-              if (obs.highPriorityCandidates > 0) return 3;
-              if (obs.candidates.length > 0) return 2;
-              if (obs.status === 'analyzed') return 1;
-              return 0;
-            };
-            return priorityVal(b) - priorityVal(a);
+            const rank = (o: ArchivedObservation) =>
+              Math.max(0, ...o.candidates.map((c) => PRIORITY_RANK[c.facts.priority]));
+            return rank(b) - rank(a);
           }
           default:
             return 0;
@@ -394,6 +288,15 @@ export default function ArchivePage() {
         {/* 1. Header with dynamic counts */}
         <ArchiveHeader stats={archiveStats} />
 
+        {loadError && (
+          <p
+            role="alert"
+            className="border-b border-[#C93B2B]/40 bg-[#FAF4F4] px-4 sm:px-6 py-2.5 text-xs text-[#8C2418]"
+          >
+            {loadError}
+          </p>
+        )}
+
         {/* 2. Toolbar (Search, Filter, Sort) */}
         <ArchiveToolbar
           filters={filters}
@@ -421,16 +324,7 @@ export default function ArchivePage() {
             ) : (
               <ArchiveEmptyState
                 searchQuery={filters.searchQuery}
-                onClearFilters={() =>
-                  setFilters({
-                    searchQuery: '',
-                    dateFilter: 'ALL',
-                    statusFilter: 'ALL',
-                    anomalyFilter: 'ALL',
-                    priorityFilter: 'ALL',
-                    sortBy: 'newest',
-                  })
-                }
+                onClearFilters={() => setFilters(NO_FILTERS)}
               />
             )}
           </div>
@@ -458,7 +352,7 @@ export default function ArchivePage() {
               className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
             >
               <div
-                className="w-full h-[85vh] bg-[#141715] rounded-t-[2px] border-t border-[#242825] shadow-2xl flex flex-col overflow-hidden"
+                className="w-full h-[85vh] bg-[#FAF8F5] rounded-t-[3px] border-t border-[#D6D2C9] shadow-2xl flex flex-col overflow-hidden"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Observation Detail Sheet"

@@ -1,6 +1,39 @@
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Menu } from 'lucide-react';
+import { api } from '@/lib/api.ts';
 import { cn } from '@/lib/utils.ts';
+
+const SERVER_STATUS = {
+  checking: { label: 'Checking server', dot: 'bg-[#D6D2C9]' },
+  online: { label: 'Server connected', dot: 'bg-[#3D7D54]' },
+  offline: { label: 'Server unreachable', dot: 'bg-[#B64B4B]' },
+};
+
+/** Asks the backend on every page change, so the light is never green without an answer. */
+function ServerStatus() {
+  const { pathname } = useLocation();
+  const [status, setStatus] = useState<keyof typeof SERVER_STATUS>('checking');
+
+  useEffect(() => {
+    let isCurrent = true;
+    api.getHealth().then(
+      () => isCurrent && setStatus('online'),
+      () => isCurrent && setStatus('offline')
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [pathname]);
+
+  const { label, dot } = SERVER_STATUS[status];
+  return (
+    <div role="status" className="flex items-center gap-1.5 text-[11px] text-[#56616A]">
+      <span className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+      {label}
+    </div>
+  );
+}
 
 export interface TopSystemBarProps {
   onOpenMobileNav: () => void;
@@ -49,17 +82,7 @@ export function TopSystemBar({ onOpenMobileNav, className }: TopSystemBarProps) 
         </div>
       </div>
 
-      {/* Right: Stable Scientific Orientation Context */}
-      <div className="flex items-center gap-3 text-xs text-[#56616A]">
-        <div className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#3D7D54]" />
-          <span className="text-[11px] font-mono text-[#56616A] tabular-nums">1420.405 MHz</span>
-        </div>
-        <span className="text-[#D6D2C9] hidden sm:inline">|</span>
-        <span className="text-[11px] font-mono hidden sm:inline text-[#7E8B96]">
-          HI line survey
-        </span>
-      </div>
+      <ServerStatus />
     </header>
   );
 }

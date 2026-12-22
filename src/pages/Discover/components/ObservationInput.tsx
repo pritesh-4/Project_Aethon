@@ -439,7 +439,7 @@ export function ObservationInput({
           {/* Machine Telemetry Row */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#EAE7E0] text-xs font-mono">
             <div>
-              <span className="block text-[10px] text-[#7E8B96] uppercase">Center Frequency</span>
+              <span className="block text-[10px] text-[#7E8B96] uppercase">First channel</span>
               <span className="text-[#17202A] text-xs font-semibold">
                 {selectedObservation.frequencyMHz != null
                   ? `${selectedObservation.frequencyMHz.toFixed(4)} MHz`

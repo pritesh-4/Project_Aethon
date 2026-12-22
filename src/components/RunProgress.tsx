@@ -1,72 +1,58 @@
-import type { DiscoveryStage } from '../types.ts';
+import type { RunStage } from '@/lib/runs.ts';
 import { Check, Loader2, Circle, AlertCircle } from 'lucide-react';
 
-export interface DiscoveryPipelineProps {
-  stage: DiscoveryStage;
-  failedStage?: DiscoveryStage | null;
+export interface RunProgressProps {
+  stage: RunStage;
+  /** Overall progress from 0 to 1, as reported by the server. */
+  progress: number;
+  hasFailed?: boolean;
 }
 
-export function DiscoveryPipeline({ stage, failedStage }: DiscoveryPipelineProps) {
-  const steps = [
-    {
-      id: 'prepare',
-      name: 'Prepare',
-      desc: 'Channelization & baseline calibration',
-    },
-    {
-      id: 'represent',
-      name: 'Represent',
-      desc: 'Time–frequency moments & RFI assessment',
-    },
-    {
-      id: 'search',
-      name: 'Search',
-      desc: 'Narrowband anomaly screening',
-    },
-    {
-      id: 'rank',
-      name: 'Rank',
-      desc: 'Doppler drift trajectory fitting',
-    },
-  ];
+const STEPS: { id: RunStage; name: string; desc: string }[] = [
+  { id: 'queued', name: 'Queue', desc: 'Runs are processed one at a time' },
+  { id: 'scanning', name: 'Scan', desc: 'Search the whole file for tracks and bursts' },
+  { id: 'measuring', name: 'Measure', desc: 'Drift rate, persistence and data quality' },
+  { id: 'scoring', name: 'Score', desc: 'Interference rules, priority score, save' },
+];
 
-  const getStepStatus = (stepId: string) => {
-    if (failedStage === stepId) return 'failed';
-
-    const stageOrder = ['prepare', 'represent', 'search', 'rank', 'complete'];
-    const currentIdx = stageOrder.indexOf(stage);
-    const stepIdx = stageOrder.indexOf(stepId);
-    const failedIdx = failedStage ? stageOrder.indexOf(failedStage) : 999;
-
-    if (failedStage && stepIdx > failedIdx) return 'skipped';
-    if (currentIdx === -1) return 'pending';
-    if (stage === 'complete' || (currentIdx > stepIdx && (!failedStage || stepIdx < failedIdx)))
-      return 'complete';
-    if (currentIdx === stepIdx && !failedStage) return 'active';
-    return 'pending';
-  };
+export function RunProgress({ stage, progress, hasFailed }: RunProgressProps) {
+  const currentIdx = stage === 'complete' ? STEPS.length : STEPS.findIndex((s) => s.id === stage);
+  const percent = Math.round(progress * 100);
 
   return (
     <div className="select-none font-sans border border-[#D6D2C9] bg-[#FAF8F5] rounded-[2px] p-4 my-2 shadow-xs">
       <div className="flex items-center justify-between pb-3 border-b border-[#D6D2C9] text-xs">
-        <span className="font-mono text-[11px] text-[#76828D]">Execution pipeline</span>
+        <span className="font-mono text-[11px] text-[#76828D]">Analysis run</span>
         <span className="text-[11px] font-mono text-[#56616A]">
-          {failedStage
-            ? `Execution halted at stage ${failedStage}`
+          {hasFailed
+            ? `Stopped at stage ${stage}`
             : stage === 'complete'
               ? 'Execution completed'
-              : stage === 'idle'
-                ? 'Standby'
-                : 'Pipeline active'}
+              : `${percent}%`}
         </span>
       </div>
 
+      <div
+        role="progressbar"
+        aria-label="Analysis progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1 bg-[#EAE7E0] overflow-hidden"
+      >
+        <div
+          className={`h-full transition-[width] duration-500 ease-out ${
+            hasFailed ? 'bg-[#C93B2B]' : 'bg-[#376A9B]'
+          }`}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] pt-3">
-        {steps.map((step, idx) => {
-          const status = getStepStatus(step.id);
-          const isComplete = status === 'complete';
-          const isActive = status === 'active';
-          const isFailed = status === 'failed';
+        {STEPS.map((step, idx) => {
+          const isComplete = idx < currentIdx;
+          const isActive = idx === currentIdx && !hasFailed;
+          const isFailed = idx === currentIdx && Boolean(hasFailed);
 
           return (
             <div

@@ -79,18 +79,6 @@ export function Sidebar({ isCollapsed, onToggleCollapse, className }: SidebarPro
           />
         ))}
       </nav>
-
-      {/* 3. Quiet Scientific Footer */}
-      <div className="border-t border-[#D6D2C9] p-3 bg-[#EAE7E0] text-[#56616A] text-[11px] select-none">
-        {!isCollapsed ? (
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] text-[#56616A]">Receiver 1.42 GHz</span>
-            <span className="text-[10px] text-[#7E8B96] font-mono">HI band</span>
-          </div>
-        ) : (
-          <div className="flex justify-center text-[10px] text-[#7E8B96] font-mono">1.42G</div>
-        )}
-      </div>
     </motion.aside>
   );
 }

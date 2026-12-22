@@ -1,190 +1,153 @@
-import { useState } from 'react';
-import type { SignalAnalysisRecord, AnalysisStageId } from '../types.ts';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router';
+
+import { FactList } from '@/components/FactList.tsx';
+import {
+  candidateFacts,
+  factRows,
+  formatDrift,
+  formatMHz,
+  formatPercent,
+} from '@/lib/candidates.ts';
+import type { AnalysisStageId, AnalysisSubject } from '../types.ts';
 
 export interface StageExplanationPanelProps {
-  record: SignalAnalysisRecord;
+  subject: AnalysisSubject;
   activeStage: AnalysisStageId;
 }
 
 interface StageContent {
   question: string;
   summary: string;
-  metrics: { label: string; value: string; hint: string }[];
-  evidence: { title: string; text: string }[];
+  rows: [string, string][];
+  notes?: string[];
 }
 
-function buildContent(record: SignalAnalysisRecord): Record<AnalysisStageId, StageContent> {
-  const fCenterStr =
-    record.frequencyMHz != null ? `${record.frequencyMHz.toFixed(3)} MHz` : 'Unavailable';
-  const bwStr =
-    record.bandwidthKHz != null ? `${record.bandwidthKHz.toFixed(1)} kHz` : 'Unavailable';
-  const durStr =
-    record.durationSeconds != null ? `${record.durationSeconds.toFixed(1)}s` : 'Unavailable';
-  const snrStr = record.snrDb != null ? `${record.snrDb.toFixed(1)} dB` : 'Not measured';
-  const driftStr =
-    record.driftRateHzPerSec != null
-      ? `${record.driftRateHzPerSec > 0 ? '+' : ''}${record.driftRateHzPerSec.toFixed(2)} Hz/s`
-      : 'Not measured';
-  const anomStr =
-    record.anomalyIndex != null ? `${record.anomalyIndex.toFixed(3)} / 1.000` : 'Not evaluated';
-  const rfiStr =
-    record.interferenceProbability != null
-      ? `${(record.interferenceProbability * 100).toFixed(1)}%`
-      : 'Not evaluated';
-  const persistStr =
-    record.persistence != null ? `${(record.persistence * 100).toFixed(1)}%` : 'Not evaluated';
+/** Points add up to at most 100; the multipliers then scale the sum. */
+const CONTRIBUTION_LABELS: Record<string, string> = {
+  anomaly_evidence: 'Detection strength',
+  doppler_drift: 'Drift coherence',
+  temporal_persistence: 'Persistence',
+  data_quality: 'Data quality',
+  recurrence_bonus: 'Seen again',
+  cadence_multiplier: 'ON/OFF comparison',
+  rfi_multiplier: 'Interference rules',
+};
 
-  return {
-    observation: {
+function buildContent(
+  { observation, candidate }: AnalysisSubject,
+  stage: AnalysisStageId
+): StageContent | null {
+  const meta = observation.metadata;
+  if (stage === 'observation') {
+    const samples = meta.time_sample_count;
+    const step = meta.time_step_seconds;
+    return {
       question: 'What was observed?',
-      summary: `Astronomical observation candidate isolated from source ${record.targetName} at center frequency ${fCenterStr}.`,
-      metrics: [
-        { label: 'Center frequency', value: fCenterStr, hint: 'Target radio window' },
-        { label: 'Bandwidth', value: bwStr, hint: 'Isolated candidate window' },
-        { label: 'Duration', value: durStr, hint: 'Candidate window span' },
-        { label: 'Signal-to-noise', value: snrStr, hint: 'Temporal / feature SNR' },
+      summary: candidate
+        ? 'The recorded power around the signal, without any marks or processing.'
+        : 'The recorded power at the start of the observation.',
+      rows: [
+        ['Source', meta.source_name ?? 'Not recorded'],
+        ['Telescope', meta.telescope_name ?? 'Not recorded'],
+        ['Data', observation.is_synthetic ? 'Synthetic' : 'Observed'],
+        ['First channel', formatMHz(meta.frequency_reference_mhz ?? null, 'Not recorded')],
+        [
+          'Channel width',
+          meta.channel_spacing_mhz != null
+            ? `${Number((Math.abs(meta.channel_spacing_mhz) * 1e6).toPrecision(4))} Hz`
+            : 'Not recorded',
+        ],
+        [
+          'Duration',
+          samples != null && step != null
+            ? `${Number((samples * step).toPrecision(4))} s`
+            : 'Not recorded',
+        ],
+        ['File', observation.original_filename],
       ],
-      evidence: [
-        {
-          title: 'Observation origin',
-          text: `Acquired by ${record.telescope || 'telescope'} at coordinates RA ${record.coordinates.ra || 'Unavailable'}, Dec ${record.coordinates.dec || 'Unavailable'}.`,
-        },
-        {
-          title: 'Target region bounds',
-          text: `Target region indexed in observation ${record.observationId}.`,
-        },
-      ],
-    },
-    representation: {
-      question: 'How is it characterised?',
+      notes: observation.warnings,
+    };
+  }
+  if (!candidate) return null;
+
+  const facts = candidateFacts(candidate);
+  const assessment = candidate.current_assessment;
+  if (stage === 'signal') {
+    return {
+      question: 'What was measured?',
       summary:
-        'Spectral regions are channelized into time-frequency matrices. The operational pipeline extracts statistical window moments and evaluates adaptive primary and secondary RFI flags.',
-      metrics: [
-        {
-          label: 'Representation method',
-          value: 'Statistical moments',
-          hint: 'Window mean, variance, skew, kurtosis',
-        },
-        { label: 'RFI evaluation', value: rfiStr, hint: 'Flagged sample fraction' },
-        { label: 'Learned embeddings', value: 'Not evaluated', hint: 'Offline research track' },
-        { label: 'Attention weights', value: 'Not evaluated', hint: 'Not in baseline' },
-      ],
-      evidence: [
-        {
-          title: 'Moment-based feature extraction',
-          text: 'The statistical detector computes distributional moments across local frequency and time windows to isolate anomalies.',
-        },
-        {
-          title: 'RFI mask thresholding',
-          text: 'Spectral samples exceeding adaptive radiometric thresholds are masked prior to anomaly scoring.',
-        },
-      ],
-    },
-    comparison: {
-      question: 'Does this signal fit known catalog populations?',
+        facts.driftRateHzPerSec != null
+          ? `Power adds up along a straight path that drifts by ${formatDrift(facts.driftRateHzPerSec)}. The dashed line shows that path.`
+          : 'The region stands out from the noise, but no drifting track was found in it.',
+      rows: factRows(facts).slice(1, 7),
+    };
+  }
+  if (stage === 'interference') {
+    return {
+      question: 'Could it come from Earth?',
       summary:
-        'Catalog cross-matching against external pulsar (ATNF) or orbital satellite ephemerides is not currently evaluated by the backend service.',
-      metrics: [
-        {
-          label: 'Nearest catalog profile',
-          value: 'Not evaluated',
-          hint: 'No active cross-match endpoint',
-        },
-        { label: 'Cosine distance', value: 'Not evaluated', hint: 'Requires learned embedding' },
-        { label: 'Catalog similarity', value: 'Not evaluated', hint: 'Not computed' },
-        { label: 'Flagged RFI fraction', value: rfiStr, hint: 'Mask flagged fraction' },
+        facts.matchesInterference == null
+          ? 'The interference rules were switched off for this run.'
+          : facts.matchesInterference
+            ? 'At least one interference rule matches, which lowers the score.'
+            : 'No interference rule matches. That does not rule out an unknown transmitter.',
+      rows: [
+        [
+          'Interference rules',
+          facts.matchesInterference == null
+            ? 'Not applied'
+            : facts.matchesInterference
+              ? 'Match'
+              : 'No match',
+        ],
+        ['Drift rate', formatDrift(facts.driftRateHzPerSec)],
+        ['Flagged samples', formatPercent(facts.flaggedFraction)],
       ],
-      evidence: [
-        {
-          title: 'Catalog matching limitation',
-          text: 'Operational backend does not perform automatic matching against astronomical or satellite catalogs.',
-        },
-      ],
-    },
-    anomaly: {
-      question: 'Why was this candidate flagged?',
-      summary: `Flagged by unsupervised Isolation Forest and statistical baseline detectors with anomaly score ${anomStr} and fitted Doppler drift ${driftStr}.`,
-      metrics: [
-        { label: 'Anomaly score', value: anomStr, hint: 'Isolation Forest / baseline score' },
-        { label: 'Doppler drift rate', value: driftStr, hint: 'Doppler drift regression' },
-        { label: 'Temporal persistence', value: persistStr, hint: 'Temporal continuity' },
-        { label: 'Priority band', value: record.priority, hint: 'Candidate triage classification' },
-      ],
-      evidence: [
-        {
-          title: 'Statistical anomaly detection',
-          text: 'Window feature vector departed from baseline background distributions.',
-        },
-        {
-          title: 'Doppler drift estimate',
-          text: `Trajectory regression yielded ${driftStr}.`,
-        },
-      ],
-    },
+      notes: facts.matchesInterference && facts.interferenceNote ? [facts.interferenceNote] : [],
+    };
+  }
+  return {
+    question: 'Why this score?',
+    summary: assessment?.explanation ?? 'This candidate has not been scored.',
+    rows: [
+      ...Object.entries(assessment?.component_contributions ?? {}).map(
+        ([name, value]): [string, string] => [
+          CONTRIBUTION_LABELS[name] ?? name,
+          name.endsWith('_multiplier') ? `× ${value.toFixed(2)}` : `${value.toFixed(1)} points`,
+        ]
+      ),
+      ['Score', facts.score != null ? `${facts.score.toFixed(1)} / 100` : 'Not scored'],
+      ['Scoring policy', assessment?.policy_version ?? 'None'],
+    ],
+    notes: assessment?.warnings,
   };
 }
 
-export function StageExplanationPanel({ record, activeStage }: StageExplanationPanelProps) {
-  const [showMeasurements, setShowMeasurements] = useState(false);
-  const current = buildContent(record)[activeStage];
-
+export function StageExplanationPanel({ subject, activeStage }: StageExplanationPanelProps) {
+  const content = buildContent(subject, activeStage);
+  if (!content) {
+    return (
+      <p className="text-xs text-[#56616A] leading-relaxed">
+        No candidate was found in this observation yet.{' '}
+        <Link to="/discover" className="text-[#376A9B] underline underline-offset-2">
+          Run an analysis
+        </Link>{' '}
+        to search it.
+      </p>
+    );
+  }
   return (
-    <div className="select-none font-sans space-y-4">
-      {/* Editorial Scientific Question & Interpretation */}
-      <div className="space-y-2 pb-2">
-        <h2 className="text-xl font-normal tracking-tight text-[#17202A] font-serif">
-          {current.question}
-        </h2>
-        <p className="text-xs text-[#56616A] leading-relaxed">{current.summary}</p>
-      </div>
-
-      {/* Explanatory Evidence First (Per Rule 24) */}
-      <div className="border-t border-[#D6D2C9] pt-3.5 space-y-2.5">
-        <span className="block text-[11px] font-mono uppercase tracking-wider text-[#76828D] font-semibold">
-          Screening Evidence
-        </span>
-
-        <div className="space-y-2.5 text-xs">
-          {current.evidence.map((ev) => (
-            <div key={ev.title} className="flex items-start gap-2.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#376A9B] mt-1.5 shrink-0" />
-              <div className="min-w-0">
-                <span className="font-semibold text-[#17202A] block">{ev.title}</span>
-                <p className="text-[11px] text-[#56616A] leading-relaxed mt-0.5">{ev.text}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Progressive Disclosure — [ Inspect measurements ] */}
-      <div className="border-t border-[#D6D2C9] pt-2.5">
-        <button
-          type="button"
-          aria-expanded={showMeasurements}
-          onClick={() => setShowMeasurements(!showMeasurements)}
-          className="flex items-center justify-between w-full text-xs font-mono text-[#56616A] hover:text-[#17202A] py-1.5 transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[#376A9B]"
-        >
-          <span>{showMeasurements ? 'HIDE MEASUREMENTS' : 'INSPECT MEASUREMENTS'}</span>
-          {showMeasurements ? (
-            <ChevronDown className="h-3.5 w-3.5 text-[#376A9B]" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 text-[#76828D]" />
-          )}
-        </button>
-
-        {showMeasurements && (
-          <div className="mt-2 divide-y divide-[#D6D2C9] border border-[#D6D2C9] bg-[#EAE7E0] rounded-[2px] p-3 text-xs font-mono space-y-1 animate-in fade-in duration-150">
-            {current.metrics.map((m) => (
-              <div key={m.label} className="flex items-baseline justify-between py-1.5 gap-2">
-                <span className="text-[#56616A] text-[11px]">{m.label}</span>
-                <span className="text-[#17202A] text-right font-semibold">{m.value}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="font-sans space-y-3">
+      <h2 className="text-xl font-normal tracking-tight text-[#17202A] font-serif">
+        {content.question}
+      </h2>
+      <p className="text-xs text-[#56616A] leading-relaxed">{content.summary}</p>
+      <FactList rows={content.rows} />
+      {content.notes?.map((note) => (
+        <p key={note} className="text-xs text-[#8C621E] leading-relaxed">
+          {note}
+        </p>
+      ))}
     </div>
   );
 }

@@ -92,12 +92,6 @@ export function MobileNavigation({ isOpen, onClose }: MobileNavigationProps) {
                 />
               ))}
             </nav>
-
-            {/* Footer */}
-            <div className="border-t border-[#D6D2C9] p-3 bg-[#EAE7E0] text-xs font-mono text-[#56616A] flex items-center justify-between">
-              <span className="text-[11px]">Receiver 1.42 GHz</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3D7D54]" title="System ready" />
-            </div>
           </motion.div>
         </>
       )}

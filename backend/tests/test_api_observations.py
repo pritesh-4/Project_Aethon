@@ -405,7 +405,7 @@ def test_create_and_get_analysis_run_endpoint(
     # 1. Create durable run
     create_resp = client.post(
         f"/api/observations/{obs_id}/runs",
-        json={"run_id": "run_test_api_01", "config": {"threshold": 4.0}},
+        json={"run_id": "run_test_api_01", "config": {"max_candidates": 5}},
     )
     assert create_resp.status_code == 201
     run_data = create_resp.json()

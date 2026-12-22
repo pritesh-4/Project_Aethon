@@ -1,8 +1,8 @@
 """HTTP API request and response schemas for candidate management."""
 
-from typing import Any
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.candidates.schemas import (
     Candidate,
@@ -12,27 +12,36 @@ from app.candidates.schemas import (
 from app.candidates.scoring import CandidateScoringConfig
 
 
+class TargetRegion(BaseModel):
+    """Half-open index bounds of a region in the canonical matrix."""
+
+    time_start: int = Field(..., ge=0)
+    time_stop: int = Field(..., gt=0)
+    freq_start: int = Field(..., ge=0)
+    freq_stop: int = Field(..., gt=0)
+
+    @model_validator(mode="after")
+    def _is_not_empty(self) -> Self:
+        if self.time_stop <= self.time_start or self.freq_stop <= self.freq_start:
+            raise ValueError("Region stop indices must be greater than its start indices.")
+        return self
+
+
 class CreateCandidateRequest(BaseModel):
-    """Payload to create a new candidate or group into an existing candidate."""
+    """Region picked by hand; the server measures the evidence from the observation itself."""
 
     observation_id: str = Field(..., description="Source observation identifier UUID")
-    target_region: dict[str, Any] = Field(
+    target_region: TargetRegion = Field(
         ...,
         description="Region bounding indices {time_start, time_stop, freq_start, freq_stop}",
         examples=[{"time_start": 0, "time_stop": 16, "freq_start": 100, "freq_stop": 150}],
-    )
-    detection_id: str | None = Field(
-        default=None, description="Optional upstream detection identifier"
-    )
-    physical_coordinates: dict[str, Any] | None = Field(
-        default=None, description="Optional center frequency (Hz), bandwidth (Hz), duration (s)"
     )
     scoring_config: CandidateScoringConfig | None = Field(
         default=None, description="Optional custom scoring weights and parameters"
     )
     is_synthetic: bool = Field(
         default=False,
-        description="Whether candidate originates from synthetic laboratory benchmark",
+        description="Mark as synthetic; candidates of synthetic observations always are",
     )
 
 

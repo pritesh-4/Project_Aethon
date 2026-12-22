@@ -38,7 +38,10 @@ class Hit(BaseModel):
     track: DriftTrack | None = Field(
         default=None, description="Strongest drift track; None for bursts and broadband events"
     )
-    detection: AnomalousRegion = Field(..., description="Most anomalous window of the signal")
+    detection: AnomalousRegion | None = Field(
+        default=None,
+        description="Most anomalous window; None if a region picked by hand passed every detector",
+    )
     window_count: int = Field(..., description="Flagged windows that belong to the signal")
     strength: float = Field(..., description="Detection statistic divided by its threshold")
 

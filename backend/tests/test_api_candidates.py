@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
+from tests.helpers import create_synthetic_filterbank
 
 
 @pytest.fixture
@@ -34,25 +35,28 @@ def test_client_and_settings(
         yield client, test_settings
 
 
+def _upload_observation(client: TestClient, tmp_path: Path) -> str:
+    path = create_synthetic_filterbank(tmp_path / "source.fil", nchans=256, n_ints=32)
+    with path.open("rb") as handle:
+        response = client.post("/api/observations", files={"file": (path.name, handle)})
+    return str(response.json()["id"])
+
+
 def test_candidate_api_lifecycle_and_endpoints(
-    test_client_and_settings: tuple[TestClient, Settings],
+    test_client_and_settings: tuple[TestClient, Settings], tmp_path: Path
 ) -> None:
     """Test full HTTP API lifecycle: create, list, retrieve, assess, review, dossier, pdf."""
     client, _ = test_client_and_settings
+    obs_id = _upload_observation(client, tmp_path)
 
     # 1. POST /api/candidates: Create a candidate
     create_payload = {
-        "observation_id": "obs_synth_001",
+        "observation_id": obs_id,
         "target_region": {
             "time_start": 0,
             "time_stop": 16,
             "freq_start": 100,
             "freq_stop": 150,
-        },
-        "physical_coordinates": {
-            "freq_center_hz": 1420405750.0,
-            "bandwidth_hz": 2500.0,
-            "duration_s": 8.0,
         },
         "is_synthetic": True,
     }
@@ -66,7 +70,7 @@ def test_candidate_api_lifecycle_and_endpoints(
 
     # 2. Duplicate Grouping: Submit overlapping region on same observation
     overlap_payload = {
-        "observation_id": "obs_synth_001",
+        "observation_id": obs_id,
         "target_region": {
             "time_start": 2,
             "time_stop": 18,
@@ -87,7 +91,7 @@ def test_candidate_api_lifecycle_and_endpoints(
     assert any(c["candidate_id"] == cand_id for c in list_data["items"])
 
     # List with filtering
-    filt_resp = client.get("/api/candidates?observation_id=obs_synth_001&status=unreviewed")
+    filt_resp = client.get(f"/api/candidates?observation_id={obs_id}&status=unreviewed")
     assert filt_resp.status_code == 200
     assert filt_resp.json()["total"] >= 1
 
@@ -132,10 +136,11 @@ def test_candidate_api_lifecycle_and_endpoints(
 
 
 def test_candidate_api_error_handling(
-    test_client_and_settings: tuple[TestClient, Settings],
+    test_client_and_settings: tuple[TestClient, Settings], tmp_path: Path
 ) -> None:
     """Test 404, 422, and invalid state transitions."""
     client, _ = test_client_and_settings
+    obs_id = _upload_observation(client, tmp_path)
 
     # 1. 404 on nonexistent candidate
     assert client.get("/api/candidates/cand_nonexistent").status_code == 404
@@ -144,7 +149,7 @@ def test_candidate_api_error_handling(
 
     # 2. 422 on invalid region (inverted bounds)
     bad_payload = {
-        "observation_id": "obs_001",
+        "observation_id": obs_id,
         "target_region": {
             "time_start": 20,
             "time_stop": 10,
@@ -157,7 +162,7 @@ def test_candidate_api_error_handling(
 
     # 3. Create candidate then attempt invalid transition directly to interesting
     good_payload = {
-        "observation_id": "obs_valid",
+        "observation_id": obs_id,
         "target_region": {
             "time_start": 0,
             "time_stop": 10,

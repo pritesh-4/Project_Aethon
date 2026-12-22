@@ -37,8 +37,8 @@ export function ArchiveTimeline({
       {/* Table Column Headers (Desktop) */}
       <div className="hidden sm:grid sm:grid-cols-12 sm:items-center sm:gap-2 px-3.5 py-2 text-[11px] font-mono uppercase tracking-wider text-[#56616A] border-b border-[#D6D2C9]">
         <div className="col-span-3">Timestamp (UTC)</div>
-        <div className="col-span-3">Observation ID</div>
-        <div className="col-span-2">Detections</div>
+        <div className="col-span-3">Observation</div>
+        <div className="col-span-2">Candidates</div>
         <div className="col-span-2">Priority</div>
         <div className="col-span-2 text-right">Status</div>
       </div>
@@ -56,7 +56,7 @@ export function ArchiveTimeline({
                   </span>
                   <span className="text-[#D6D2C9]">/</span>
                   <span className="text-[11px] font-mono text-[#76828D]">
-                    {group.items.length} {group.items.length === 1 ? 'pointing' : 'pointings'}
+                    {group.items.length} {group.items.length === 1 ? 'observation' : 'observations'}
                   </span>
                 </div>
               </div>
