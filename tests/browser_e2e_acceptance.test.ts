@@ -287,41 +287,35 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     }
   });
 
-  test('Journey H: landing film -> last frame -> open the app', async (t: TestContext) => {
+  test('Journey H: landing story -> footer -> open the app', async (t: TestContext) => {
     if (skipIfSetupFailed(t)) return;
     assert.ok(browser, 'Browser must be initialized');
     if (!browser) return;
     const page: Page = await browser.newPage();
     page.setDefaultTimeout(60000);
     const errors: string[] = [];
-    const warnings: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => warnings.push(message.text()));
     try {
       await page.goto(`${FRONTEND_URL}/`, { waitUntil: 'domcontentloaded' });
-      await page.locator('.loader.done').waitFor({ state: 'attached' });
-      // Only a machine without a graphics card, such as a CI runner, may get the still version.
-      const noGraphics = warnings.some((text) =>
-        /No graphics hardware|Error creating WebGL context/.test(text)
-      );
-      assert.equal(await page.locator('.stage canvas').count(), noGraphics ? 0 : 1);
+      await page.locator('.ink-story[data-picture="drawn"]').waitFor();
+      await page.getByRole('heading', { level: 1, name: 'AETHON' }).waitFor();
 
-      const lastFrame = page.locator('.end');
-      assert.equal(await lastFrame.isVisible(), false);
+      const lastScene = page.locator('.beat.dawn');
+      assert.equal(await lastScene.isVisible(), false);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await lastFrame.getByRole('heading', { name: 'AETHON' }).waitFor();
-      assert.deepEqual(await lastFrame.getByRole('link').allInnerTexts(), [
+      await lastScene.getByRole('link', { name: 'Open the app' }).waitFor();
+      assert.deepEqual(await lastScene.getByRole('link').allInnerTexts(), [
         'Open the app',
         'GitHub',
       ]);
 
       await page.getByRole('button', { name: 'Credits' }).click();
-      await page.getByRole('dialog').getByRole('link', { name: 'CC BY-SA 4.0' }).waitFor();
+      await page.getByRole('dialog').getByRole('link', { name: 'Kanagawa' }).waitFor();
       await page.getByRole('button', { name: 'Close' }).click();
 
-      await lastFrame.getByRole('link', { name: 'Open the app' }).click();
+      await lastScene.getByRole('link', { name: 'Open the app' }).click();
       await page.waitForURL('**/overview');
-      await page.locator('.film').waitFor({ state: 'detached' });
+      await page.locator('.ink-story').waitFor({ state: 'detached' });
       await page.getByRole('heading').first().waitFor();
       const left = await page.evaluate(async () => {
         let frames = 0;
@@ -332,18 +326,17 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
         };
         await new Promise((resolve) => setTimeout(resolve, 1000));
         window.requestAnimationFrame = request;
-        return { scroll: window.scrollY, films: document.querySelectorAll('.film').length, frames };
+        return { scroll: window.scrollY, frames };
       });
       assert.equal(left.scroll, 0, 'the app opens at the top of the page');
-      assert.equal(left.films, 0);
-      assert.ok(left.frames < 10, `the film must stop drawing, saw ${left.frames} frames`);
+      assert.ok(left.frames < 10, `the landing page must stop drawing, saw ${left.frames} frames`);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
     }
   });
 
-  test('Journey I: landing page without WebGL -> still image and full text', async (t: TestContext) => {
+  test('Journey I: landing page without a canvas, reduced motion -> full text', async (t: TestContext) => {
     if (skipIfSetupFailed(t)) return;
     assert.ok(browser, 'Browser must be initialized');
     if (!browser) return;
@@ -354,8 +347,8 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
         HTMLCanvasElement.prototype.getContext = () => null;
       });
       await page.goto(`${FRONTEND_URL}/`, { waitUntil: 'domcontentloaded' });
-      await page.locator('.film.still .loader.done').waitFor({ state: 'attached' });
-      assert.equal(await page.locator('.stage canvas').count(), 0);
+      await page.locator('.ink-story[data-picture="missing"]').waitFor();
+      await page.getByRole('heading', { level: 1, name: 'AETHON' }).waitFor();
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.getByRole('link', { name: 'Open the app' }).waitFor();
     } finally {

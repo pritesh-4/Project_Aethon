@@ -176,7 +176,7 @@ export const EVIDENCE_SECTIONS: ReaderSection[] = [
                 ['Framework', 'React 19 and TypeScript 6'],
                 ['Bundler', 'Vite 8'],
                 ['Styling', 'Tailwind CSS v4'],
-                ['3D engine', 'Three.js'],
+                ['Landing page', 'Canvas 2D'],
                 ['Audio', 'Native Web Audio API'],
               ]}
             />
