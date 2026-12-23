@@ -5,9 +5,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg?style=flat-square)](LICENSE)
 [![Status: Research Prototype](https://img.shields.io/badge/Status-Research_Prototype-f59e0b?style=flat-square)](#limits)
 
+![The landing page: a boat with a lantern leaves a gold line across an ink sea, beside the words "One line moves differently."](docs/images/landing.webp)
+
+**[Open the live demo](https://aethon-eight-chi.vercel.app)** · [Get started](#get-started) · [How well it works](#how-well-it-works) · [Limits](#limits)
+
 AETHON finds unusual signals in radio telescope recordings and sorts them for a person to review. You give it a file, it searches the whole file, and every candidate comes with evidence that you can check.
 
-It is a research prototype. It does not decide what a signal is, and a high score is not evidence of extraterrestrial origin.
+It is a research prototype. It does not decide what a signal is, and a high score is not evidence of extraterrestrial origin. AETHON has not found an extraterrestrial signal.
 
 ## What it does
 
@@ -20,11 +24,33 @@ It is a research prototype. It does not decide what a signal is, and a high scor
 - **Records** your review and exports a dossier as JSON or PDF, or the candidate list as CSV.
 - **Shows** everything stored on one page: a sky map, the frequencies covered, signal strength against drift, and what still needs a review.
 
-The `/blc1` page shows why the ON/OFF test alone is not enough, using simulated data modelled on the published case of [blc1](https://arxiv.org/abs/2111.06350).
+![The evidence for one candidate: a spectrogram with a drifting line, its measured frequency, drift rate and strength](docs/images/analysis.webp)
+
+_The evidence for one candidate, here from the simulated demo._
+
+## The pages
+
+| Page            | What you do there                                                          |
+| --------------- | -------------------------------------------------------------------------- |
+| **Overview**    | See all observations and candidates at a glance, and what needs a decision |
+| **Discover**    | Upload a file, search the Breakthrough Listen archive or load a demo       |
+| **Observe**     | Look through one observation and search it for signals                     |
+| **Candidates**  | Sort, filter and compare what was found                                    |
+| **Analysis**    | Check the evidence for one candidate and record your decision              |
+| **ON/OFF test** | Compare pointings at the target with pointings away from it                |
+| **Archive**     | Find a stored observation again                                            |
+
+![The Overview page with a sky map, the review progress and the recent runs](docs/images/overview.webp)
+
+Method, Case: blc1 and About explain how it works. Press <kbd>Ctrl</kbd> <kbd>K</kbd> to jump to any page, observation or candidate.
+
+The blc1 page shows why the ON/OFF test alone is not enough, using simulated data modelled on the published case of [blc1](https://arxiv.org/abs/2111.06350).
 
 ## Get started
 
-You need Node.js 22 or newer and Python 3.11 or newer.
+To look around first, open the [live demo](https://aethon-eight-chi.vercel.app). It is shared and has no accounts: anyone can see, change or delete what is stored there, so do not upload anything private.
+
+To run AETHON yourself, you need Node.js 22 or newer and Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/pritesh-4/Project_Aethon.git
@@ -89,7 +115,7 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 
 ```bash
 npm run check                     # format, lint, types, unit tests, build
-npm run test:integration          # API and browser tests; needs the backend on port 8000
+npm run test:integration          # API and browser tests; needs the backend on port 8000 and Microsoft Edge
 
 cd backend
 pytest -n auto
@@ -105,7 +131,13 @@ ruff check . ; ruff format --check . ; mypy app
 
 ## Credits
 
-AETHON is an independent project. It builds on open data and software from [Breakthrough Listen](https://breakthroughinitiatives.org/initiative/1), [blimpy](https://github.com/UCBerkeleySETI/blimpy), [setigen](https://github.com/bbrzycki/setigen) and [Astropy](https://www.astropy.org/). The Green Bank demo is a crop of a Breakthrough Listen recording.
+AETHON is an independent project. It builds on open data and software from [Breakthrough Listen](https://breakthroughinitiatives.org/initiative/1), [blimpy](https://github.com/UCBerkeleySETI/blimpy), [setigen](https://github.com/bbrzycki/setigen) and [Astropy](https://www.astropy.org/). The Green Bank demo is a crop of a Breakthrough Listen recording, and the waves on the landing page trace the same recording.
+
+The landing page uses three public domain prints, cut into layers and recoloured:
+
+- Katsushika Hokusai, [Under the Wave off Kanagawa](https://www.metmuseum.org/art/collection/search/45434), The Metropolitan Museum of Art
+- Katsushika Hokusai, [South Wind, Clear Sky](https://clevelandart.org/art/1930.189), The Cleveland Museum of Art
+- Utagawa Hiroshige, [Eight Views of Kanazawa at Night](https://clevelandart.org/art/1921.410), The Cleveland Museum of Art
 
 ## License
 

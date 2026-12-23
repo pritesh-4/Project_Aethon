@@ -81,13 +81,13 @@ The reviewer sets the status. The allowed changes are in `candidates/review.py`.
 
 Set these in the environment or in `backend/.env`. [`.env.example`](.env.example) lists them all.
 
-| Variable                                                     | Default                                          | Meaning                                                               |
-| ------------------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
-| `CORS_ORIGINS`                                               | `http://localhost:5173`, `http://127.0.0.1:5173` | Allowed frontend addresses, as a JSON array or a comma-separated list |
-| `DATA_DIR`, `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR`, `DB_PATH` | below `data/`                                    | Storage; relative paths start at `backend/`                           |
-| `MAX_UPLOAD_SIZE_BYTES`                                      | 104857600                                        | Largest upload                                                        |
-| `MAX_SLICE_CELLS`                                            | 250000                                           | Largest slice in one request                                          |
-| `BREAKTHROUGH_LISTEN_MAX_IMPORT_BYTES`                       | 83886080                                         | Largest archive import                                                |
+| Variable                                                     | Default                                          | Meaning                                     |
+| ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------- |
+| `CORS_ORIGINS`                                               | `http://localhost:5173`, `http://127.0.0.1:5173` | Allowed frontend addresses, as a JSON array |
+| `DATA_DIR`, `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR`, `DB_PATH` | below `data/`                                    | Storage; relative paths start at `backend/` |
+| `MAX_UPLOAD_SIZE_BYTES`                                      | 104857600                                        | Largest upload                              |
+| `MAX_SLICE_CELLS`                                            | 250000                                           | Largest slice in one request                |
+| `BREAKTHROUGH_LISTEN_MAX_IMPORT_BYTES`                       | 83886080                                         | Largest archive import                      |
 
 ## Scripts
 

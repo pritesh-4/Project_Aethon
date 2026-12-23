@@ -21,13 +21,13 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-| Variable                              | Value                                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `CORS_ORIGINS`                        | Address of the frontend, for example `https://aethon.example.com`. Separate several with commas. |
-| `DATA_DIR`                            | A folder on the persistent disk                                                                  |
-| `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR` | Folders on the same disk                                                                         |
-| `DB_PATH`                             | Database file on the same disk                                                                   |
-| `ENVIRONMENT`, `DEBUG`                | `production`, `false`                                                                            |
+| Variable                              | Value                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `CORS_ORIGINS`                        | Address of the frontend as a JSON array, for example `["https://aethon.example.com"]`. |
+| `DATA_DIR`                            | A folder on the persistent disk                                                        |
+| `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR` | Folders on the same disk                                                               |
+| `DB_PATH`                             | Database file on the same disk                                                         |
+| `ENVIRONMENT`, `DEBUG`                | `production`, `false`                                                                  |
 
 Set all four storage variables. Each one has its own default and does not follow `DATA_DIR`.
 
