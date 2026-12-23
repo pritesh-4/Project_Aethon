@@ -5,8 +5,8 @@ import { captionAt, chapterAt, tagAt, warp, windowAlpha } from './timeline.ts';
 
 /**
  * Plays the landing film: turns the scroll position into a film position and keeps
- * the overlay, the 3D scenes and the sound on it. Without WebGL, or when a file
- * fails to load, the overlay still plays over a still image (class `still`).
+ * the overlay, the 3D scenes and the sound on it. Without WebGL or graphics hardware, or
+ * when a file fails to load, the overlay still plays over a still image (class `still`).
  *
  * Elements are found by their `data-film` name inside `root`. `?p=0.5` freezes the
  * film at that position.

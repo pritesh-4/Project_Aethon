@@ -93,6 +93,14 @@ export async function createFilm(
     renderer.forceContextLoss(); // frees every texture, buffer and shader at once
     renderer.domElement.remove();
   };
+  // Without a graphics card the browser draws on the processor, at under 1 frame per second.
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const device = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (/swiftshader|llvmpipe|softpipe|basic render/i.test(device)) {
+    release();
+    throw new Error(`No graphics hardware (${device})`);
+  }
   let assets: Awaited<ReturnType<typeof loadAssets>>;
   try {
     assets = await loadAssets(mobile, onProgress);

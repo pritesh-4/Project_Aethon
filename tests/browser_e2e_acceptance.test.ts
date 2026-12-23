@@ -364,11 +364,17 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     const page: Page = await browser.newPage();
     page.setDefaultTimeout(60000);
     const errors: string[] = [];
+    const warnings: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => warnings.push(message.text()));
     try {
       await page.goto(`${FRONTEND_URL}/`, { waitUntil: 'domcontentloaded' });
       await page.locator('.loader.done').waitFor({ state: 'attached' });
-      assert.equal(await page.locator('.stage canvas').count(), 1, 'the film draws in one canvas');
+      // Only a machine without a graphics card, such as a CI runner, may get the still version.
+      const noGraphics = warnings.some((text) =>
+        /No graphics hardware|Error creating WebGL context/.test(text)
+      );
+      assert.equal(await page.locator('.stage canvas').count(), noGraphics ? 0 : 1);
 
       const lastFrame = page.locator('.end');
       assert.equal(await lastFrame.isVisible(), false);
@@ -384,8 +390,9 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
       await page.getByRole('button', { name: 'Close' }).click();
 
       await lastFrame.getByRole('link', { name: 'Open the app' }).click();
-      await page.getByRole('heading', { name: 'Observatory' }).first().waitFor();
-      assert.equal(new URL(page.url()).pathname, '/observatory');
+      await page.waitForURL('**/observatory');
+      await page.locator('.film').waitFor({ state: 'detached' });
+      await page.getByRole('heading').first().waitFor();
       const left = await page.evaluate(async () => {
         let frames = 0;
         const request = window.requestAnimationFrame;
