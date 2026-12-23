@@ -36,6 +36,7 @@ All paths start with `/api`.
 | GET, POST   | `/observations`                                           | List or upload observations                                        |
 | GET, DELETE | `/observations/{id}`                                      | Read or delete one                                                 |
 | GET         | `/observations/{id}/slice`                                | Part of the data                                                   |
+| GET         | `/runs`                                                   | Runs of all observations, newest first                             |
 | POST, GET   | `/observations/{id}/runs`                                 | Start an analysis or list earlier ones                             |
 | GET         | `/observations/{id}/runs/{run_id}`                        | Progress and result                                                |
 | POST        | `/observations/{id}/runs/{run_id}/cancel`                 | Stop a run                                                         |

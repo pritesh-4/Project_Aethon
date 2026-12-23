@@ -105,6 +105,19 @@ def test_repeating_a_run_updates_its_candidates(client: TestClient, tmp_path: Pa
     assert all(c["current_assessment"]["version"] == 2 for c in listed["items"])
 
 
+def test_runs_of_all_observations_are_listed_newest_first(
+    client: TestClient, tmp_path: Path
+) -> None:
+    first = _upload(client, tmp_path, _signals()).json()["id"]
+    second = _upload(client, tmp_path, _signals()[:, ::-1]).json()["id"]
+    started = [client.post(f"/api/observations/{o}/runs").json()["run_id"] for o in (first, second)]
+    _wait(client, second, started[1])
+    listed = client.get("/api/runs").json()
+    assert listed["total"] == 2
+    assert [run["run_id"] for run in listed["items"]] == started[::-1]
+    assert len(client.get("/api/runs", params={"limit": 1}).json()["items"]) == 1
+
+
 def test_limit_on_candidates_is_reported(client: TestClient, tmp_path: Path) -> None:
     obs_id = _upload(client, tmp_path, _signals()).json()["id"]
     created = client.post(
