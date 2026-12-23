@@ -66,3 +66,12 @@
 - **Context:** ADR-003 planned to use the blc1 recording, and ADR-004 planned a CNN score.
 - **Decision:** The case study uses simulated data modelled on the published papers and says so. The CNN takes no part in scoring, and the autoencoder is off by default because it found none of the benchmark signals.
 - **Consequences:** No large download is needed. The third tier of ADR-004 stays empty until a model beats the simple detectors on the benchmark.
+
+---
+
+## ADR-008: One System for the App Pages
+
+- **Date:** 2026-12-23
+- **Context:** Each page had its own header, cards, buttons and typed-in colours, and a record looked different on every page. The three typefaces of ADR-001 competed.
+- **Decision:** The palette of ADR-001 stays. IBM Plex Sans replaces Source Sans 3 and Newsreader; IBM Plex Mono is only for IDs and measured values. All pages share one header, table, side panel and set of controls. An Overview page draws the stored records, and the filters and the open record are kept in the address.
+- **Consequences:** Charts are plain SVG, so Recharts is gone. The Overview needs `GET /api/runs`, so the backend has to be deployed together with the frontend.

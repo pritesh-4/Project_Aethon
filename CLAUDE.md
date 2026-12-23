@@ -45,7 +45,7 @@ ingestion → storage → representation → processing (RFI/quality) → detect
 ```
 
 - `representation/` defines the contract everything downstream relies on: `values[time_index][frequency_index]`, frequency strictly **ascending in Hz** (descending source files are reversed), time in seconds from observation start, half-open index ranges. Reads are memory-mapped and bounded by `MAX_SLICE_CELLS`.
-- `pipeline/` runs the whole analysis on the server. `runner.py:RunManager` executes runs one at a time on a worker thread, keeps their state in SQLite, and re-queues unfinished runs after a restart. `run.py` goes from file to scored candidates; `scan.py` covers the whole file in overlapping tiles. The browser only starts a run and polls it (`/api/observations/{id}/runs`).
+- `pipeline/` runs the whole analysis on the server. `runner.py:RunManager` executes runs one at a time on a worker thread, keeps their state in SQLite, and re-queues unfinished runs after a restart. `run.py` goes from file to scored candidates; `scan.py` covers the whole file in overlapping tiles. The browser only starts a run and polls it (`/api/observations/{id}/runs`); `/api/runs` lists the runs of all observations.
 - `pipeline/cadence.py` compares ON and OFF pointings (`POST /api/cadences`); `pipeline/blc1.py` builds the simulated blc1 walkthrough (`GET /api/case-studies/blc1`).
 - `detection/` combines a MAD z-score baseline, an Isolation Forest (fits in situ, skipped below 10 windows) and drift integration (`processing/dedoppler.py`), whose SNR is in sigma, not dB. The PyTorch autoencoder is opt-in through config and needs a local checkpoint. The CNN classifier is used only by its training script and tests.
 - `candidates/` groups overlapping regions, scores the evidence, and enforces the review transitions in `review.py:VALID_TRANSITIONS`. Assessments are versioned. Scoring caps a candidate in the Low band when it lacks both drift coherence and temporal persistence.
@@ -66,7 +66,11 @@ Relative storage settings such as `DB_PATH` resolve against `backend/`, whatever
 - Pages live in `src/pages/<Name>/` with their own `components/` and `types.ts`, lazy-loaded from `src/app/router.tsx`. Three.js is used only by Landing.
 - The landing page is a scroll-driven film in `src/pages/Landing/film/`. `player.ts` turns the scroll into a film position (0 to 1) and loads `film.ts`, which draws the sets (`ground.ts`, `orbit.ts`, `data.ts`) along the camera tracks in `cameras.ts`; `timeline.ts` holds chapters, captions and pacing. React renders the text; the film code finds its elements by `data-film`. `/?p=0.5` freezes the film for inspection. Without WebGL or a graphics card (CI runners included) the text plays over a still image, so CI never draws the film itself. Images and data are in `public/landing/`; their licences require the Credits dialog, and simulated scenes must keep their "Illustration" tag.
 - `/analysis/:signalId` accepts a candidate ID or an observation ID: it tries the candidate first, then the observation.
-- Design tokens are in the `@theme` block of `src/index.css`: a warm paper workspace with dark "instrument" viewports for signal data.
+- `src/lib/records.ts` is the one shared store of observations, candidates and runs. Pages, the top bar and the Ctrl+K palette read it through `useRecords` / `useFreshRecords`; after a change, update it with `putCandidate`, `putObservation` or `refreshRecords` instead of keeping a copy.
+- View state (filters, sorting, the open record, the section) lives in the address through `src/lib/useUrlState.ts`, so every view can be linked.
+- Build pages from `src/components/ui/` (`Button`, `controls`, `DataTable`, `SidePanel`, `Section`, `states`) and `PageHeader`. Method, blc1 and About are lists of sections shown by `Reader.tsx`. Charts are hand-written SVG in `src/components/charts/`; there is no chart library.
+- `src/lib/{api,candidates,runs,sky,sort,spectrogram,observations}.ts` are imported by Node tests too, so they need relative runtime imports.
+- Design tokens are in the `@theme` block of `src/index.css`: a warm paper workspace with dark "instrument" viewports for signal data. IBM Plex Sans is the only text face; `font-mono` is for IDs and measured values.
 
 ## Scientific integrity rules
 

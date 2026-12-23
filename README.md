@@ -17,7 +17,8 @@ It is a research prototype. It does not decide what a signal is, and a high scor
 - **Checks** for known interference: transmitter bands, clock harmonics, frequency combs and signals without drift.
 - **Compares** ON and OFF pointings. A signal that is still there when the telescope looks elsewhere does not come from the target.
 - **Ranks** candidates from 0 to 100 and shows how each score came about.
-- **Records** your review and exports a dossier as JSON or PDF.
+- **Records** your review and exports a dossier as JSON or PDF, or the candidate list as CSV.
+- **Shows** everything stored on one page: a sky map, the frequencies covered, signal strength against drift, and what still needs a review.
 
 The `/blc1` page shows why the ON/OFF test alone is not enough, using simulated data modelled on the published case of [blc1](https://arxiv.org/abs/2111.06350).
 
