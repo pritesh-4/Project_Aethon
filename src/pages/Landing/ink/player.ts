@@ -71,8 +71,8 @@ export function createPlayer(root: HTMLElement, onReady: (drawn: boolean) => voi
       if (p === drawnStill) return;
     } else {
       // Two-stage damping eases into and out of every move.
-      eased += (target - eased) * (1 - Math.exp(-5 * dt));
-      p += (eased - p) * (1 - Math.exp(-8 * dt));
+      eased += (target - eased) * (1 - Math.exp(-3.6 * dt));
+      p += (eased - p) * (1 - Math.exp(-5 * dt));
       time += dt;
       pace += (dt - pace) * 0.04;
       if (draw && pace > 1 / 40 && quality > 0.6) {
