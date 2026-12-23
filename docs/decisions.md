@@ -75,3 +75,12 @@
 - **Context:** Each page had its own header, cards, buttons and typed-in colours, and a record looked different on every page. The three typefaces of ADR-001 competed.
 - **Decision:** The palette of ADR-001 stays. IBM Plex Sans replaces Source Sans 3 and Newsreader; IBM Plex Mono is only for IDs and measured values. All pages share one header, table, side panel and set of controls. An Overview page draws the stored records, and the filters and the open record are kept in the address.
 - **Consequences:** Charts are plain SVG, so Recharts is gone. The Overview needs `GET /api/runs`, so the backend has to be deployed together with the frontend.
+
+---
+
+## ADR-009: The Landing Page Is a 2D Ink Story
+
+- **Date:** 2026-12-23
+- **Context:** The landing page was a three.js film. It needed a graphics card, showed a plain still image without one, and did not look like the rest of the app.
+- **Decision:** One 2D canvas draws a continuous ink picture in the app's colours, built from three public-domain Japanese prints and drawn layers. A gold light, the signal, links every scene. The waves trace a real recording, and the last night scene shrinks into a real screenshot of the app.
+- **Consequences:** three.js is gone, and the picture no longer needs a graphics card. The screenshot has to be retaken when the Analysis page changes visibly.
