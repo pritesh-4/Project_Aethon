@@ -180,6 +180,33 @@ def test_archive_client_handles_upstream_failure() -> None:
     anyio.run(_test)
 
 
+def test_archive_client_waits_and_does_not_remember_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The archive needs several seconds to answer, and one timeout must not block a retry."""
+    timeouts: list[float | None] = []
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        timeouts.append(request.extensions["timeout"]["read"])
+        if len(timeouts) == 1:
+            raise httpx.ReadTimeout("")
+        return httpx.Response(200, json={"result": "success", "data": []})
+
+    monkeypatch.setattr(
+        "app.datasets.archive_client.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+    async def _test() -> None:
+        client = ArchiveClient(settings=Settings(breakthrough_listen_timeout_seconds=20))
+        assert (await client.query_files(target="3C123")).provider_status == "unavailable"
+        assert (await client.query_files(target="3C123")).provider_status != "unavailable"
+
+    anyio.run(_test)
+    assert timeouts == [20, 20]
+
+
 def test_dataset_import_service_end_to_end(tmp_path: Path) -> None:
     """Test streaming remote observation, checksum verification, ingestion, and deduplication."""
 

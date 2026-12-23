@@ -147,7 +147,7 @@ class DatasetImportService:
             client_to_use = self._client
 
             async with (
-                httpx.AsyncClient(follow_redirects=False)
+                httpx.AsyncClient(follow_redirects=False, timeout=self.timeout_seconds)
                 if client_to_use is None
                 else nullcontext(client_to_use)
             ) as client:

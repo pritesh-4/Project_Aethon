@@ -222,7 +222,7 @@ class ArchiveClient:
 
         client_to_use = self._client
         async with (
-            httpx.AsyncClient(follow_redirects=False)
+            httpx.AsyncClient(follow_redirects=False, timeout=self.timeout_seconds)
             if client_to_use is None
             else nullcontext(client_to_use)
         ) as client:
@@ -309,9 +309,8 @@ class ArchiveClient:
                 archive_url=self.base_url,
                 available=False,
                 max_import_bytes=self.max_import_bytes,
-                message=f"Archive unavailable or unreachable: {e}",
+                message=f"Archive unavailable or unreachable: {e or type(e).__name__}",
             )
-            self._set_cached(cache_key, res)
             return res
 
     async def get_targets(self) -> list[str]:
@@ -337,7 +336,6 @@ class ArchiveClient:
             return targets
         except Exception as e:
             logger.warning("Failed to retrieve targets from archive: %s", e)
-            self._set_cached(cache_key, [])
             return []
 
     async def get_telescopes(self) -> list[str]:
@@ -363,7 +361,6 @@ class ArchiveClient:
             return telescopes
         except Exception as e:
             logger.warning("Failed to retrieve telescopes from archive: %s", e)
-            self._set_cached(cache_key, [])
             return []
 
     async def get_file_types(self) -> list[str]:
@@ -389,7 +386,6 @@ class ArchiveClient:
             return file_types
         except Exception as e:
             logger.warning("Failed to retrieve file types from archive: %s", e)
-            self._set_cached(cache_key, [])
             return []
 
     async def query_files(
@@ -441,8 +437,8 @@ class ArchiveClient:
         try:
             raw_data = await self._request("api/query-files", params=params)
         except Exception as e:
-            logger.error("Failed to query files from archive: %s", e)
-            err_resp = PublicDatasetQueryResponse(
+            logger.error("Failed to query files from archive: %r", e)
+            return PublicDatasetQueryResponse(
                 items=[],
                 total=0,
                 limit=limit,
@@ -452,8 +448,6 @@ class ArchiveClient:
                 cached=False,
                 query_target=query_target,
             )
-            self._set_cached(cache_key, err_resp)
-            return err_resp
 
         raw_items: list[dict[str, Any]] = []
         if isinstance(raw_data, dict):
