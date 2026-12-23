@@ -92,7 +92,8 @@ export function createPlayer(root: HTMLElement, onReady: (drawn: boolean) => voi
         : `0 ${((1 - alpha) * (p < window[1] ? 26 : -26)).toFixed(1)}px`;
     }
     root.classList.toggle('on-paper', p > 0.729);
-    note.textContent = noteAt(p);
+    const words = noteAt(p);
+    if (note.textContent !== words) note.textContent = words;
     audio.update(p);
     if (!draw) return;
     draw(stage, p);
