@@ -199,7 +199,12 @@ def test_archive_client_waits_and_does_not_remember_a_failure(
     )
 
     async def _test() -> None:
-        client = ArchiveClient(settings=Settings(breakthrough_listen_timeout_seconds=20))
+        client = ArchiveClient(
+            settings=Settings(
+                breakthrough_listen_archive_url="https://archive.example.com",
+                breakthrough_listen_timeout_seconds=20,
+            )
+        )
         assert (await client.query_files(target="3C123")).provider_status == "unavailable"
         assert (await client.query_files(target="3C123")).provider_status != "unavailable"
 
