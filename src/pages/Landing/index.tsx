@@ -60,21 +60,32 @@ export default function LandingPage() {
         </section>
         <section className="beat fall" data-window="0.195,0.23,0.29,0.325">
           <h2>The sky is loud.</h2>
-          <p>Most of it is us.</p>
+          <p>Most of it is us. Satellites, phones and power lines talk over anything faint.</p>
         </section>
         <section className="beat sea" data-window="0.41,0.44,0.49,0.525">
           <h2>Everything lands in the same noise.</h2>
+          <p>
+            A telescope records it all at once. Each wave here is one radio channel, heard for 34
+            seconds.
+          </p>
         </section>
         <section className="beat boat" data-window="0.585,0.615,0.66,0.69">
           <h2>One line moves differently.</h2>
-          <p>AETHON looks for the signal that drifts while the rest stays still.</p>
+          <p>
+            AETHON looks for the signal that drifts while the rest stays still. Our planet turns, so
+            a source far beyond it slowly slides in pitch.
+          </p>
         </section>
         <section className="beat app" data-window="0.77,0.79,0.83,0.855">
           <h2>You decide what it is.</h2>
-          <p>Every find arrives with its evidence. A person makes the call.</p>
+          <p>
+            Every find arrives with its evidence: how strong it is, how it drifts, how long it
+            lasts. A person makes the call.
+          </p>
         </section>
         <section className="beat dawn" data-window="0.945,0.98,2,3">
           <h2>See what doesn’t fit.</h2>
+          <p>Bring a recording of your own, or start with a simulated one.</p>
           <div className="actions">
             <Link className="primary" to="/overview">
               Open the app

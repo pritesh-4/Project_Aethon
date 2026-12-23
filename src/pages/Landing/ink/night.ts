@@ -43,6 +43,8 @@ export function drawNight(s: Stage, p: number, art: NightArt) {
   // Moon
   const moon = { x: W * (tall ? 0.7 : 0.73), y: H * (0.25 + 0.16 * up - 0.7 * Math.max(0, fall)) };
   const r = 58 * u;
+  // On narrow screens it sets before it reaches the menu, whose light text it would swallow.
+  if (moon.x + r > W - 270) c.globalAlpha = ss(50, 120, moon.y - r);
   const halo = c.createRadialGradient(moon.x, moon.y, r, moon.x, moon.y, r * 5);
   halo.addColorStop(0, 'rgba(244,241,234,0.16)');
   halo.addColorStop(1, 'rgba(244,241,234,0)');
@@ -52,6 +54,7 @@ export function drawNight(s: Stage, p: number, art: NightArt) {
   c.beginPath();
   c.arc(moon.x + sway * 4, moon.y, r, 0, 7);
   c.fill();
+  c.globalAlpha = 1;
 
   if (up < 1) {
     const horizon = H * (0.63 + 1.0 * up);

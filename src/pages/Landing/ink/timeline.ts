@@ -50,13 +50,17 @@ export function windowAlpha(p: number, [a, b, c, d]: number[]) {
 }
 
 // The scroll is warped so each text gets a long hold, the way an editor lets a shot
-// breathe. A higher weight means more scroll for that moment.
+// breathe. A higher weight means more scroll for that moment. The negative ones hurry the
+// two long journeys, so every scene is about one turn of the wheel from the next. After a
+// change here, adjust the page height in landing.css to keep the other distances.
 const HOLDS = [
-  [0, 0.05, 1.2],
+  [0, 0.05, 0.2],
+  [0.075, 0.2, -0.7],
   [0.23, 0.29, 1.6],
   [0.43, 0.49, 1.8],
   [0.61, 0.66, 1.8],
-  [0.785, 0.83, 2.2],
+  [0.785, 0.83, 1],
+  [0.86, 0.955, -0.7],
 ];
 const N = 2000;
 const cumulative = new Float32Array(N + 1);

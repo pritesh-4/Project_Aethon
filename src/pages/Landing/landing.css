@@ -12,7 +12,7 @@ body:has(.ink-story) {
   --edge: max(clamp(20px, 5vw, 88px), env(safe-area-inset-left));
 
   position: relative;
-  height: 1150vh; /* the length of the story */
+  height: 953vh; /* the length of the story */
   color: var(--text);
   font: 400 16px/1.5 var(--font-sans);
 
@@ -316,6 +316,13 @@ body:has(.ink-story) {
     .app {
       top: 28vh;
     }
+    .sea {
+      width: 44vw;
+    }
+    .boat,
+    .dawn {
+      width: 56vw;
+    }
     .actions {
       flex-wrap: nowrap;
       margin-top: 18px;
@@ -340,9 +347,26 @@ body:has(.ink-story) {
 /* Small phones */
 @media (max-aspect-ratio: 9/10) and (max-height: 700px) {
   .ink-story {
+    .beat {
+      top: 11.5svh;
+      h2 {
+        font-size: clamp(27px, 8.6vw, 34px);
+      }
+      p {
+        margin-top: 10px;
+        font-size: 15px;
+        line-height: 1.4;
+      }
+    }
+    .night {
+      top: 33svh;
+    }
+    .fall {
+      top: 24svh;
+    }
     .actions {
       flex-wrap: nowrap;
-      margin-top: 16px;
+      margin-top: 14px;
       a {
         min-width: 0;
         min-height: 46px;

@@ -162,12 +162,13 @@ function drawPrint(
   if (up <= 0) return;
   // The height limits keep the crest clear of the text on tablets and short screens.
   const w = tall
-    ? Math.min(Math.max(W * 1.2, 560 * u), H * 0.68)
+    ? Math.min(Math.max(W * 1.2, 560 * u), H * 0.6)
     : Math.min(Math.max(W * 0.61, 800 * u), H * 1.05);
   const h = (w * print.height) / print.width;
   c.drawImage(
     print,
-    mix(-w * 0.7, tall ? W * 0.84 - w : -w * 0.08, Math.min(1, up)) + sway * 14,
+    mix(-w * 0.7, tall ? Math.min(W * 0.84 - w, -w * 0.06) : -w * 0.08, Math.min(1, up)) +
+      sway * 14,
     y - h * 0.84 * up + 60 * u + Math.sin(time * 0.5) * 6 * u,
     w,
     h
