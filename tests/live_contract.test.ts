@@ -42,6 +42,7 @@ test('demo, run, candidate, review and dossier replies match the client schemas'
   assert.equal(run.progress_fraction, 1);
   assert.ok(run.candidate_ids.length > 0, 'the demo beacon must be found');
   assert.equal((await api.getRuns(observation.id)).items[0].run_id, run.run_id);
+  assert.ok((await api.getAllRuns()).items.some((r) => r.run_id === run.run_id));
   assert.ok((await api.getObservation(observation.id)).last_analyzed_at);
 
   const candidate = await api.getCandidate(run.candidate_ids[0]);

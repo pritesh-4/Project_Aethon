@@ -184,54 +184,20 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     const page: Page = await browser.newPage();
     page.setDefaultTimeout(60000);
     try {
-      // 1. Navigate to Discover page
       await page.goto(`${FRONTEND_URL}/discover`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('h1, h2', { state: 'visible' });
+      await page.getByRole('heading', { name: 'Synthetic Drifting Beacon' }).waitFor();
+      await page.getByRole('button', { name: 'Use the synthetic sample' }).click();
+      await page.getByText('Chosen', { exact: true }).waitFor();
+      const id = new URL(page.url()).searchParams.get('id');
+      await page.getByRole('button', { name: 'Start the search' }).click();
 
-      // 2. Switch to Quick Demo tab
-      const quickDemoTab = page.locator('button', { hasText: 'Quick Demo' }).first();
-      await quickDemoTab.waitFor({ state: 'visible' });
-      await quickDemoTab.click();
+      await page.getByRole('heading', { name: /candidates? saved for review/ }).waitFor();
+      await page.locator('canvas').first().waitFor();
 
-      // 3. Locate and load Synthetic Drifting Beacon
-      await page.waitForSelector('text=Synthetic Drifting Beacon', { state: 'visible' });
-      const loadBtn = page.locator('button', { hasText: 'Load Demo & Analyse' }).first();
-      if (await loadBtn.isVisible()) {
-        await loadBtn.click();
-        await page
-          .locator('text=Active In Pipeline')
-          .first()
-          .waitFor({ state: 'visible', timeout: 20000 });
-      }
-
-      // 4. Trigger Discovery Pipeline
-      const beginBtn = page
-        .locator('button:has-text("Begin discovery"), button:has-text("Retry screening")')
-        .first();
-      await beginBtn.waitFor({ state: 'visible' });
-      await beginBtn.click();
-
-      // 5. Await pipeline completion
-      const completionIndicator = page
-        .locator(
-          ':has-text("Screening complete"), :has-text("Execution completed"), button:has-text("Review candidates"), button:has-text("Reset")'
-        )
-        .first();
-      await completionIndicator.waitFor({ state: 'visible', timeout: 35000 });
-
-      // 6. Navigate to Observatory to inspect the live waterfall
-      await page.goto(`${FRONTEND_URL}/observatory`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('h1:has-text("Observatory")', {
-        state: 'visible',
-        timeout: 30000,
-      });
-
-      // Verify active telemetry values
-      const bodyText = await page.innerText('body');
-      assert.ok(
-        bodyText.includes('Observatory') || bodyText.includes('Target:'),
-        'Observatory page must render telemetry UI'
-      );
+      await page.goto(`${FRONTEND_URL}/observatory?id=${id}`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { level: 1, name: 'SYNTH-BEACON-01' }).waitFor();
+      assert.ok((await page.getByText('Synthetic', { exact: true }).count()) > 0);
+      await page.locator('canvas').first().waitFor();
     } finally {
       await page.close();
     }
@@ -246,54 +212,17 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     try {
       await page.goto(`${FRONTEND_URL}/discover`, { waitUntil: 'domcontentloaded' });
 
-      // 1. Switch to Quick Demo tab
-      const quickDemoTab = page.locator('button', { hasText: 'Quick Demo' }).first();
-      await quickDemoTab.waitFor({ state: 'visible' });
-      await quickDemoTab.click();
+      const sample = page.getByRole('listitem').filter({ hasText: 'HIP 35136' });
+      await sample.waitFor();
+      assert.match(await sample.innerText(), /Green Bank Telescope/);
+      await sample.getByRole('button', { name: 'Use the real sample' }).click();
+      await sample.getByText('Chosen', { exact: true }).waitFor();
+      const id = new URL(page.url()).searchParams.get('id');
 
-      // 2. Locate Real GBT Card
-      await page.waitForSelector('text=HIP 35136', { state: 'visible' });
-
-      // 3. Verify scientific attribution
-      const bodyText = await page.innerText('body');
-      assert.ok(
-        bodyText.includes('Green Bank Telescope') && bodyText.includes('HIP 35136'),
-        'Real observation card must accurately identify GBT HIP 35136 target'
-      );
-
-      // 4. Load the Real GBT sample
-      await page
-        .waitForSelector('text=BACKEND CONNECTED', { state: 'visible', timeout: 20000 })
-        .catch(() => {});
-      const activeIndicator = page.locator('text=Active In Pipeline').first();
-      const loadBtn = page.locator('button', { hasText: 'Load Real Sample & Analyse' }).first();
-      if (!(await activeIndicator.isVisible()) && (await loadBtn.isVisible())) {
-        await loadBtn.click();
-        await page
-          .locator('text=Active In Pipeline')
-          .first()
-          .waitFor({ state: 'visible', timeout: 20000 });
-      }
-
-      // 5. Verify observation metadata in Discover summary and Observatory
-      const discoverBody = await page.innerText('body');
-      assert.ok(
-        discoverBody.includes('Green Bank Telescope') ||
-          discoverBody.includes('HIP35136') ||
-          discoverBody.includes('1340'),
-        'Discovery page must display loaded GBT metadata'
-      );
-
-      await page.goto(`${FRONTEND_URL}/observatory`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('h1:has-text("Observatory")', {
-        state: 'visible',
-        timeout: 30000,
-      });
-      const obsBody = await page.innerText('body');
-      assert.ok(
-        obsBody.includes('Observatory') || obsBody.includes('Target:'),
-        'Observatory must be operational and render target selection'
-      );
+      await page.goto(`${FRONTEND_URL}/observatory?id=${id}`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { level: 1, name: /HIP ?35136/ }).waitFor();
+      assert.match(await page.innerText('main'), /134\d\.\d+/, 'the band is on the page');
+      assert.equal(await page.locator('main').getByText('Synthetic', { exact: true }).count(), 0);
     } finally {
       await page.close();
     }
@@ -307,8 +236,8 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     page.setDefaultTimeout(60000);
     try {
       await page.goto(`${FRONTEND_URL}/observatory`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Ingest file' }).first().click();
-      const dialog = page.getByRole('dialog', { name: 'Ingest Astronomical Observation' });
+      await page.getByRole('button', { name: 'Upload file' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Upload an observation' });
       await dialog.locator('input[type="file"]').setInputFiles({
         name: 'e2e_upload.fil',
         mimeType: 'application/octet-stream',
@@ -317,10 +246,7 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
       const uploaded = page.waitForResponse(
         (r) => r.request().method() === 'POST' && r.url().endsWith('/api/observations')
       );
-      await dialog
-        .getByRole('button', { name: /upload|ingest/i })
-        .last()
-        .click();
+      await dialog.getByRole('button', { name: 'Upload file' }).click();
       const { id } = await (await uploaded).json();
       assert.ok(id, 'The upload must return the stored record');
 
@@ -345,9 +271,13 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     page.setDefaultTimeout(60000);
     try {
       await page.goto(`${FRONTEND_URL}/blc1`, { waitUntil: 'domcontentloaded' });
+      const contents = page.getByRole('navigation', { name: 'Contents' });
+      await contents.getByRole('button', { name: 'There only on target' }).click();
       await page.getByText('Only on target', { exact: true }).waitFor();
+      await contents.getByRole('button', { name: 'Look-alikes elsewhere' }).click();
       await page.getByText('Also off target', { exact: true }).waitFor();
       assert.equal(await page.getByText('Simulated', { exact: true }).count(), 2);
+      await contents.getByRole('button', { name: 'What AETHON does with this' }).click();
       await page.getByRole('main').getByRole('link', { name: 'ON/OFF test' }).click();
       await page.getByRole('heading', { name: 'ON/OFF test' }).waitFor();
       const compare = page.getByRole('button', { name: 'Compare pointings' });
@@ -390,7 +320,7 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
       await page.getByRole('button', { name: 'Close' }).click();
 
       await lastFrame.getByRole('link', { name: 'Open the app' }).click();
-      await page.waitForURL('**/observatory');
+      await page.waitForURL('**/overview');
       await page.locator('.film').waitFor({ state: 'detached' });
       await page.getByRole('heading').first().waitFor();
       const left = await page.evaluate(async () => {
@@ -438,25 +368,50 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     assert.ok(browser, 'Browser must be initialized');
     if (!browser) return;
     const page: Page = await browser.newPage();
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(15000);
     try {
-      await page.goto(`${FRONTEND_URL}/discover`, { waitUntil: 'domcontentloaded' });
-
-      // 1. Locate Public Archive section
-      const archiveHeading = page
-        .locator(
-          'text=Browse Breakthrough Archive, text=Public Datasets, text=Public Dataset Archive'
-        )
-        .first();
-      if (await archiveHeading.isVisible()) {
-        await archiveHeading.scrollIntoViewIfNeeded();
-
-        // 2. Query public archive status endpoint directly
-        const statusRes = await page.request.get(`${BACKEND_URL}/public-datasets/status`);
-        assert.equal(statusRes.status(), 200);
-        const statusJson = await statusRes.json();
-        assert.ok(['online', 'offline', 'mock'].includes(statusJson.status));
-      }
+      const item = (id: string, isCompatible: boolean) => ({
+        id,
+        target: id,
+        telescope: 'GBT',
+        file_type: isCompatible ? 'filterbank' : 'baseband data',
+        size_bytes: 1_000_000,
+        url: `https://example.org/${id}`,
+        is_compatible: isCompatible,
+        compatibility_reason: isCompatible ? null : 'Baseband files cannot be read.',
+        is_within_size_limit: true,
+      });
+      // The archive itself is not under test, and it is not always online
+      const replies: Record<string, unknown> = {
+        status: {
+          status: 'online',
+          available: true,
+          configured: true,
+          archive_url: 'https://example.org',
+          max_import_bytes: 83886080,
+        },
+        telescopes: ['GBT'],
+        'file-types': ['filterbank', 'baseband data'],
+        query: {
+          items: [item('GOOD-1', true), item('BAD-1', false)],
+          total: 2,
+          limit: 25,
+          offset: 0,
+          has_more: false,
+          provider_status: 'online',
+        },
+      };
+      await page.route(/\/api\/public-datasets/, (route) => {
+        const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+        return route.fulfill({ json: replies[name] ?? replies.query });
+      });
+      await page.goto(`${FRONTEND_URL}/discover?from=archive`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'GOOD-1' }).waitFor();
+      const importButton = page.getByRole('button', { name: 'Import this file' });
+      assert.equal(await importButton.isDisabled(), false);
+      await page.getByRole('button', { name: 'BAD-1' }).click();
+      await page.getByText('Baseband files cannot be read.').waitFor();
+      assert.equal(await importButton.isDisabled(), true);
     } finally {
       await page.close();
     }

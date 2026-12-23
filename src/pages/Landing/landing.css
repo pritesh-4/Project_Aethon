@@ -23,13 +23,13 @@ body:has(.film) {
   height: 1500vh; /* the length of the film */
   background: var(--night);
   color: var(--ink);
-  font: 400 16px/1.5 var(--font-ui);
+  font: 400 16px/1.5 var(--font-sans);
 
   h1,
   h2 {
     margin: 0;
-    font-family: var(--font-editorial);
     font-weight: 400;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
   :focus-visible {
@@ -38,7 +38,7 @@ body:has(.film) {
   }
   .wordmark {
     color: var(--ink);
-    font: 600 13px/1 var(--font-data);
+    font: 600 13px/1 var(--font-mono);
     letter-spacing: 0.14em;
     text-decoration: none;
   }

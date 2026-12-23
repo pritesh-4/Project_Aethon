@@ -222,7 +222,7 @@ export function normalizeApiError(error: unknown): ApiErrorPayload {
     }
 
     // Handle FastAPI 422 RequestValidationError structure { detail: [...] } or { message, details: { errors: [...] } }
-    let message = 'An unexpected server error occurred during telemetry processing.';
+    let message = 'The server reported an unexpected error.';
     let details: Record<string, unknown> | null = null;
     let code = axiosErr.code || `HTTP_${status || 'ERROR'}`;
 
@@ -252,10 +252,10 @@ export function normalizeApiError(error: unknown): ApiErrorPayload {
     } else if (axiosErr.message) {
       if (axiosErr.message === 'Network Error') {
         message =
-          'Unable to connect to AETHON backend service. Verify backend is running on port 8000.';
+          'The AETHON server cannot be reached. If you run AETHON yourself, start the backend on port 8000.';
         code = 'NETWORK_DISCONNECTED';
       } else if (axiosErr.code === 'ECONNABORTED' || axiosErr.message.includes('timeout')) {
-        message = 'Telemetry request timed out while processing scientific data matrix.';
+        message = 'The server took too long to answer.';
         code = 'REQUEST_TIMEOUT';
       } else {
         message = axiosErr.message;
@@ -267,16 +267,16 @@ export function normalizeApiError(error: unknown): ApiErrorPayload {
       data && typeof data === 'object' && (data.message || data.detail)
     );
     if (status === 404 && !hasDataMessage) {
-      message = 'The requested scientific observation, candidate, or slice was not found.';
+      message = 'This observation, candidate or data range was not found.';
       code = 'NOT_FOUND';
     } else if (status === 413 && !hasDataMessage) {
-      message = 'Observation upload exceeds permissible file size ceiling (maximum 100MB).';
+      message = 'The file is larger than the upload limit of 100 MB.';
       code = 'PAYLOAD_TOO_LARGE';
     } else if (status === 422 && !hasDataMessage) {
-      message = 'Scientific coordinate or parameter bounds validation failed.';
+      message = 'The server rejected a value outside the allowed range.';
       code = 'UNPROCESSABLE_ENTITY';
     } else if (status === 500 && !hasDataMessage) {
-      message = 'Internal scientific analysis error. Please check server telemetry logs.';
+      message = 'The server failed while it worked on this request. Its log has the details.';
       code = 'INTERNAL_SERVER_ERROR';
     }
 
@@ -299,7 +299,7 @@ export function normalizeApiError(error: unknown): ApiErrorPayload {
   }
 
   return {
-    message: typeof error === 'string' ? error : 'Unknown error during scientific operations.',
+    message: typeof error === 'string' ? error : 'Something went wrong.',
     code: 'UNKNOWN_ERROR',
     status: 0,
     timestamp: new Date().toISOString(),
@@ -507,6 +507,15 @@ export async function getRuns(
   return validated(AnalysisRunListResponseSchema, response);
 }
 
+/** Runs of all observations, newest first. */
+export async function getAllRuns(params?: {
+  limit?: number;
+  offset?: number;
+}): Promise<AnalysisRunListResponse> {
+  const response = await apiClient.get('/runs', { params });
+  return validated(AnalysisRunListResponseSchema, response);
+}
+
 export async function cancelRun(observationId: string, runId: string): Promise<AnalysisRun> {
   const response = await apiClient.post(
     `/observations/${encodeURIComponent(observationId)}/runs/${encodeURIComponent(runId)}/cancel`
@@ -676,6 +685,7 @@ export const api = {
   startRun,
   getRun,
   getRuns,
+  getAllRuns,
   cancelRun,
   getCandidates,
   getCandidate,

@@ -1,6 +1,4 @@
-import type { FalsePositiveSource } from '../types.ts';
-
-export const FALSE_POSITIVE_SOURCES: FalsePositiveSource[] = [
+export const FALSE_POSITIVE_SOURCES = [
   {
     id: 'interference',
     title: 'Terrestrial & Orbital Interference (RFI)',
@@ -38,4 +36,47 @@ export const FALSE_POSITIVE_SOURCES: FalsePositiveSource[] = [
     mitigation:
       'Verifying spectral bandwidth and linear frequency drift consistency against known astrophysical continuum profiles.',
   },
+];
+
+/** What the experimental CNN tells apart, in the order of its outputs. */
+export const MORPHOLOGY_CLASSES = [
+  {
+    name: 'noise',
+    label: 'Noise',
+    description: 'Astrophysical thermal background noise floor with Gaussian statistics.',
+    morphology: 'Zero continuous carrier; stochastic Rayleigh-distributed power spectral density.',
+  },
+  {
+    name: 'stationary_tone',
+    label: 'Stationary tone',
+    description: 'Continuous unmodulated narrowband emission without frequency drift.',
+    morphology: 'Persistent spectral peak constrained to a single frequency bin (df/dt ≈ 0 Hz/s).',
+  },
+  {
+    name: 'drifting_tone',
+    label: 'Drifting tone',
+    description: 'Narrowband tone drifting linearly in frequency across observation time.',
+    morphology: 'Linear spectrotemporal slope modeling topocentric planetary orbital acceleration.',
+  },
+  {
+    name: 'burst',
+    label: 'Burst',
+    description: 'Transient pulse localized tightly in both time and frequency axes.',
+    morphology: 'Brief Gaussian envelope transient modeling impulsive non-repeating events.',
+  },
+  {
+    name: 'broadband',
+    label: 'Broadband emission',
+    description: 'Wide-band emission spanning multiple adjacent spectral channels.',
+    morphology: 'Broad frequency dispersion profile modeling continuum emissions.',
+  },
+];
+
+/** From the training report: held-out synthetic tiles, 15 per class, one row per true class. */
+export const CONFUSION_MATRIX: number[][] = [
+  [15, 0, 0, 0, 0],
+  [0, 15, 0, 0, 0],
+  [0, 0, 15, 0, 0],
+  [0, 0, 0, 15, 0],
+  [0, 0, 0, 0, 15],
 ];

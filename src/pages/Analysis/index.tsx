@@ -1,26 +1,37 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router';
-import { AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { PageTransition } from '@/components/ui/motion.tsx';
-import { Button } from '@/components/ui/Button.tsx';
+import { ExportButtons } from '@/components/ExportButtons.tsx';
+import { FactList } from '@/components/FactList.tsx';
+import { PageHeader } from '@/components/PageHeader.tsx';
+import { RecordTrail } from '@/components/RecordTrail.tsx';
+import { ReviewActions, ReviewHistory } from '@/components/ReviewActions.tsx';
+import { ScoreParts } from '@/components/ScoreParts.tsx';
 import { SpectrogramView } from '@/components/SpectrogramView.tsx';
-import { api, fetchAllPages } from '@/lib/api.ts';
-import { candidateFacts } from '@/lib/candidates.ts';
-import type { ApiErrorPayload, Candidate } from '@/types/schemas.ts';
+import { PriorityTag, ReviewStatus, SyntheticTag } from '@/components/tags.tsx';
+import { IconButton, LinkButton } from '@/components/ui/Button.tsx';
+import { Tabs } from '@/components/ui/controls.tsx';
+import { PageTransition } from '@/components/ui/motion.tsx';
+import { Section } from '@/components/ui/Section.tsx';
+import { EmptyState, Skeleton } from '@/components/ui/states.tsx';
+import { api } from '@/lib/api.ts';
+import { candidateFacts, formatMHz } from '@/lib/candidates.ts';
+import { byScore, nameOf } from '@/lib/observations.ts';
+import { useRecords } from '@/lib/records.ts';
+import { useUrlState } from '@/lib/useUrlState.ts';
+import type { ApiErrorPayload, Candidate, ObservationRecordResponse } from '@/types/schemas.ts';
 
-import type { AnalysisStageId, AnalysisSubject } from './types.ts';
-import { AnalysisHeader } from './components/AnalysisHeader.tsx';
-import { StageSelector } from './components/StageSelector.tsx';
-import { StageExplanationPanel } from './components/StageExplanationPanel.tsx';
 import { ScientificCaution } from './components/ScientificCaution.tsx';
-import { AnalysisVerdictBar } from './components/AnalysisVerdictBar.tsx';
+import { stageContent, STAGES, type StageId } from './stages.ts';
 
-const byScore = (a: Candidate, b: Candidate) =>
-  (b.current_assessment?.overall_score ?? 0) - (a.current_assessment?.overall_score ?? 0);
+interface Subject {
+  observation: ObservationRecordResponse;
+  candidate: Candidate | null;
+}
 
 /** The id may name a candidate or an observation; without one, the latest candidate is shown. */
-async function loadSubject(id: string | undefined): Promise<AnalysisSubject | null> {
+async function loadSubject(id: string | undefined): Promise<Subject | null> {
   let candidate: Candidate | null;
   if (id) {
     candidate = await api.getCandidate(id).catch((error: ApiErrorPayload) => {
@@ -46,28 +57,37 @@ async function loadSubject(id: string | undefined): Promise<AnalysisSubject | nu
   }
 }
 
+/** Steps through the candidates in the order of their score. */
+function Neighbours({ candidateId }: { candidateId: string }) {
+  const navigate = useNavigate();
+  const { candidates } = useRecords();
+  const ids = [...(candidates ?? [])].sort(byScore).map((c) => c.candidate_id);
+  const index = ids.indexOf(candidateId);
+  if (ids.length < 2 || index < 0) return null;
+  const go = (step: number) => navigate(`/analysis/${ids[index + step]}`);
+  return (
+    <div className="flex items-center">
+      <IconButton label="Previous candidate" disabled={index === 0} onClick={() => go(-1)}>
+        <ChevronLeft />
+      </IconButton>
+      <span className="text-[13px] whitespace-nowrap text-ink-secondary">
+        {index + 1} of {ids.length}
+      </span>
+      <IconButton label="Next candidate" disabled={index === ids.length - 1} onClick={() => go(1)}>
+        <ChevronRight />
+      </IconButton>
+    </div>
+  );
+}
+
 export default function AnalysisPage() {
   const { signalId } = useParams<{ signalId: string }>();
-  const [activeStage, setActiveStage] = useState<AnalysisStageId>('observation');
+  const [{ stage }, setUrl] = useUrlState({ stage: 'signal' });
   const [loaded, setLoaded] = useState<{
     id: string | undefined;
-    subject: AnalysisSubject | null;
+    subject: Subject | null;
     error: string | null;
   } | null>(null);
-  const [candidateIds, setCandidateIds] = useState<string[]>([]);
-
-  // Same order as the candidate ledger, for previous and next
-  useEffect(() => {
-    let isMounted = true;
-    fetchAllPages(api.getCandidates)
-      .then((all) => isMounted && setCandidateIds(all.sort(byScore).map((c) => c.candidate_id)))
-      .catch(() => {
-        // Only the previous and next links depend on this list
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -84,95 +104,135 @@ export default function AnalysisPage() {
 
   if (!loaded || loaded.id !== signalId) {
     return (
-      <PageTransition className="max-w-4xl mx-auto py-16 px-4">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-[#376A9B]" />
-          <p className="text-xs font-mono text-[#56616A]">Loading the analysis</p>
-        </div>
-      </PageTransition>
+      <div role="status" aria-label="Loading the analysis" className="space-y-6">
+        <Skeleton className="h-7 w-72" />
+        <Skeleton className="h-[460px]" />
+      </div>
     );
   }
 
-  const { subject } = loaded;
+  const { subject, error } = loaded;
   if (!subject) {
     return (
-      <PageTransition className="max-w-4xl mx-auto py-12 px-4">
-        <div className="rounded-[3px] border border-[#D6D2C9] bg-[#FAF8F5] p-10 shadow-xs flex flex-col items-center gap-3 text-center">
-          <AlertTriangle className="h-8 w-8 text-[#9E6E20]" />
-          <h2 className="text-xl font-normal text-[#17202A] font-serif">
-            {loaded.error
-              ? 'Analysis unavailable'
+      <PageTransition>
+        <PageHeader title="Analysis" description="The evidence behind one candidate." />
+        <EmptyState
+          title={
+            error
+              ? 'The analysis could not be loaded'
               : signalId
-                ? 'Candidate record not found'
-                : 'No candidates yet'}
-          </h2>
-          <p className="max-w-md text-xs text-[#56616A] leading-relaxed">
-            {loaded.error ??
-              (signalId
-                ? `No candidate or observation has the ID ${signalId}.`
-                : 'Run an analysis on an observation to find some.')}
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-            <Link to="/discover">
-              <Button variant="primary" size="sm">
-                Screen observations in Discover
-              </Button>
-            </Link>
-            <Link to="/candidates">
-              <Button variant="secondary" size="sm" icon={<ArrowLeft className="h-3.5 w-3.5" />}>
-                Return to candidate ledger
-              </Button>
-            </Link>
-          </div>
-        </div>
+                ? 'This record does not exist'
+                : 'No candidates yet'
+          }
+          actions={
+            <>
+              <LinkButton variant="primary" to="/discover">
+                Search a file for signals
+              </LinkButton>
+              <LinkButton to="/candidates">All candidates</LinkButton>
+            </>
+          }
+        >
+          {error ??
+            (signalId
+              ? `No candidate or observation has the ID ${signalId}.`
+              : 'Run an analysis on an observation to find some.')}
+        </EmptyState>
       </PageTransition>
     );
   }
 
   const { observation, candidate } = subject;
-  const position = candidate ? candidateIds.indexOf(candidate.candidate_id) : -1;
-  const handleReviewed = (updated: Candidate) =>
-    setLoaded({ ...loaded, subject: { observation, candidate: updated } });
+  const facts = candidate && candidateFacts(candidate);
+  const current = STAGES.find(({ value }) => value === stage)?.value ?? 'signal';
+  const content = stageContent(current, observation, candidate);
 
   return (
-    <PageTransition className="flex flex-col h-full min-h-0">
-      <AnalysisHeader
-        subject={subject}
-        prevCandidateId={position > 0 ? candidateIds[position - 1] : null}
-        nextCandidateId={position >= 0 ? (candidateIds[position + 1] ?? null) : null}
+    <PageTransition>
+      <PageHeader
+        title={facts ? formatMHz(facts.frequencyMHz, 'Candidate') : nameOf(observation)}
+        trail={<RecordTrail observation={observation} candidate={candidate} />}
+        tags={
+          <>
+            {facts && <PriorityTag priority={facts.priority} />}
+            {observation.is_synthetic && <SyntheticTag />}
+          </>
+        }
+        description={
+          candidate && <span className="font-mono text-xs break-all">{candidate.candidate_id}</span>
+        }
+        actions={
+          candidate && (
+            <>
+              <Neighbours candidateId={candidate.candidate_id} />
+              <ExportButtons candidate={candidate} />
+            </>
+          )
+        }
       />
 
-      <div className="flex-1 min-h-0 flex flex-col">
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 flex-1 min-h-0 flex flex-col">
-          <div className="border-b border-[#D6D2C9] bg-[#FAF8F5]">
-            <StageSelector activeStage={activeStage} onSelectStage={setActiveStage} />
+      <Tabs<StageId>
+        id="stage"
+        label="Questions"
+        options={STAGES}
+        value={current}
+        onChange={(value) => setUrl({ stage: value })}
+      />
+      <div
+        id="stage-panel"
+        role="tabpanel"
+        aria-label={STAGES.find(({ value }) => value === current)?.label}
+        className="grid gap-x-8 gap-y-6 pt-5 pb-8 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      >
+        <SpectrogramView
+          observationId={observation.id}
+          region={candidate?.target_region}
+          driftRateHzPerSec={facts?.driftRateHzPerSec}
+          showMarks={current !== 'observation'}
+          heightClass="h-[340px] sm:h-[460px]"
+        />
+        {content ? (
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold">{content.question}</h2>
+            <p className="text-ink-secondary">{content.summary}</p>
+            {current === 'score' && candidate?.current_assessment && (
+              <ScoreParts assessment={candidate.current_assessment} />
+            )}
+            <FactList rows={content.rows} />
+            {content.notes.map((note) => (
+              <p key={note} className="text-[13px] text-attention-ink">
+                {note}
+              </p>
+            ))}
           </div>
-
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-0 py-4 lg:py-5">
-            <section aria-label="Primary Signal Viewport" className="flex-1 min-w-0">
-              <SpectrogramView
-                observationId={observation.id}
-                region={candidate?.target_region}
-                driftRateHzPerSec={candidate && candidateFacts(candidate).driftRateHzPerSec}
-                showMarks={activeStage !== 'observation'}
-                heightClass="h-[340px] sm:h-[400px] lg:h-[460px]"
-              />
-            </section>
-
-            <aside
-              aria-label="Analytical Stage Evidence"
-              className="lg:w-[340px] xl:w-[380px] shrink-0 lg:border-l lg:border-[#D6D2C9] lg:pl-5 xl:pl-6 pt-4 lg:pt-0 lg:ml-5 xl:ml-6"
-            >
-              <StageExplanationPanel subject={subject} activeStage={activeStage} />
-              <div className="mt-4 border-t border-[#D6D2C9] pt-2">
-                <ScientificCaution />
-              </div>
-            </aside>
-          </div>
-        </div>
-
-        {candidate && <AnalysisVerdictBar candidate={candidate} onReviewed={handleReviewed} />}
+        ) : (
+          <p className="text-ink-secondary">
+            No candidate was found in this observation yet.{' '}
+            <Link to={`/observatory?id=${observation.id}`} className="link">
+              Run an analysis
+            </Link>{' '}
+            to search it.
+          </p>
+        )}
       </div>
+
+      {candidate && (
+        <div className="grid gap-x-8 lg:grid-cols-2">
+          <Section title="Decision" actions={<ReviewStatus status={candidate.status} />}>
+            <ReviewActions
+              key={candidate.candidate_id}
+              candidate={candidate}
+              onReviewed={(updated) =>
+                setLoaded({ ...loaded, subject: { observation, candidate: updated } })
+              }
+            />
+          </Section>
+          <Section title="Past decisions">
+            <ReviewHistory candidate={candidate} />
+          </Section>
+        </div>
+      )}
+      <ScientificCaution />
     </PageTransition>
   );
 }

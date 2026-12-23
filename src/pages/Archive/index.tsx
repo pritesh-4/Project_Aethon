@@ -1,387 +1,312 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router';
+import { useMemo } from 'react';
+import { CalendarDays, Globe2, Rows3 } from 'lucide-react';
+
+import { SkyMap } from '@/components/charts/SkyMap.tsx';
+import { PageHeader } from '@/components/PageHeader.tsx';
+import { PriorityTag, SyntheticTag } from '@/components/tags.tsx';
+import { Button, LinkButton } from '@/components/ui/Button.tsx';
+import { SearchField, Segmented, Select, Toolbar, type Choice } from '@/components/ui/controls.tsx';
+import { DataTable, type Column } from '@/components/ui/DataTable.tsx';
 import { PageTransition } from '@/components/ui/motion.tsx';
-import { api, fetchAllPages } from '@/lib/api.ts';
+import { EmptyState, LoadError, Notice, SkeletonRows } from '@/components/ui/states.tsx';
 import { candidateFacts } from '@/lib/candidates.ts';
-import type { Candidate, ObservationRecordResponse } from '@/types/schemas.ts';
+import { useListKeys } from '@/lib/keys.ts';
+import {
+  bandOf,
+  candidatesByObservation,
+  durationSeconds,
+  formatDuration,
+  formatUtc,
+  hasPosition,
+} from '@/lib/observations.ts';
+import { refreshRecords, useFreshRecords } from '@/lib/records.ts';
+import { parseSort, useUrlState, writeSort } from '@/lib/useUrlState.ts';
+import { sortRows } from '@/lib/sort.ts';
 
-import type { ArchivedObservation, ArchiveFilterState, ArchiveSummaryStats } from './types.ts';
-
-import { ArchiveHeader } from './components/ArchiveHeader.tsx';
-import { ArchiveToolbar } from './components/ArchiveToolbar.tsx';
+import { archiveRow, matchesFilters, STATUS_LABELS, type ArchiveRow } from './archive.ts';
+import { ArchiveStatusLabel } from './components/ArchiveStatusLabel.tsx';
 import { ArchiveTimeline } from './components/ArchiveTimeline.tsx';
-import { ObservationDrawer } from './components/ObservationDrawer.tsx';
-import { ArchiveEmptyState } from './components/ArchiveEmptyState.tsx';
+import { ObservationPanel } from './components/ObservationPanel.tsx';
 
-const NO_FILTERS: ArchiveFilterState = {
-  searchQuery: '',
-  dateFilter: 'ALL',
-  statusFilter: 'ALL',
-  priorityFilter: 'ALL',
-  sortBy: 'newest',
+type View = 'table' | 'map' | 'timeline';
+
+const DEFAULTS = {
+  id: '',
+  view: 'table',
+  q: '',
+  date: 'all',
+  status: 'all',
+  priority: 'all',
+  sort: '-stored',
 };
+const NO_FILTERS = { q: '', date: 'all', status: 'all', priority: 'all' };
 
-const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+const VIEWS: Choice<View>[] = [
+  { value: 'table', label: 'Table', icon: <Rows3 /> },
+  { value: 'map', label: 'Map', icon: <Globe2 /> },
+  { value: 'timeline', label: 'Timeline', icon: <CalendarDays /> },
+];
 
-const toUtc = (iso: string) => `${iso.replace('T', ' ').slice(0, 19)} UTC`;
-
-function durationOf(samples?: number | null, step?: number | null): string | null {
-  if (samples == null || step == null) return null;
-  const total = samples * step;
-  if (total < 60) return `${Number(total.toPrecision(3))} s`;
-  return `${Math.floor(total / 60)} min ${Math.round(total % 60)} s`;
-}
-
-function toArchived(obs: ObservationRecordResponse, linked: Candidate[]): ArchivedObservation {
-  const meta = obs.metadata;
-  const candidates = linked
-    .map((c) => ({
-      id: c.candidate_id,
-      status: c.status,
-      facts: candidateFacts(c),
-      region: c.target_region,
-    }))
-    .sort((a, b) => (b.facts.score ?? 0) - (a.facts.score ?? 0));
-  return {
-    id: obs.id,
-    date: obs.ingested_at.slice(0, 10),
-    timestamp: toUtc(obs.ingested_at),
-    targetName: meta.source_name || obs.original_filename,
-    telescope: meta.telescope_name || 'Telescope not recorded',
-    coordinates: { ra: meta.ra_str ?? null, dec: meta.dec_str ?? null },
-    referenceMHz: meta.frequency_reference_mhz ?? null,
-    bandwidthMHz: meta.bandwidth_mhz ?? null,
-    durationString: durationOf(meta.time_sample_count, meta.time_step_seconds),
-    sampleCount: meta.time_sample_count ?? null,
-    channelCount: meta.channel_count ?? null,
-    status: candidates.some((c) => c.status === 'under_review')
-      ? 'review'
-      : candidates.length > 0
-        ? 'candidate'
-        : obs.last_analyzed_at
-          ? 'analyzed'
-          : 'stored',
-    candidates,
-    isSynthetic: obs.is_synthetic ?? false,
-    lastAnalyzed: obs.last_analyzed_at ? toUtc(obs.last_analyzed_at) : null,
-    filename: obs.original_filename,
-    fileSizeBytes: obs.file_size_bytes,
-    sha256: obs.sha256,
-    parser: `${obs.provenance.parser_name} ${obs.provenance.parser_version}`,
-    warnings: obs.warnings,
-  };
-}
+const COLUMNS: Column<ArchiveRow>[] = [
+  {
+    key: 'name',
+    label: 'Target',
+    sortValue: (row) => row.name,
+    render: (row) => (
+      <span className="flex items-center gap-2 whitespace-nowrap">
+        <span className="font-medium">{row.name}</span>
+        {row.observation.is_synthetic && <SyntheticTag />}
+      </span>
+    ),
+  },
+  {
+    key: 'telescope',
+    label: 'Telescope',
+    sortValue: (row) => row.observation.metadata.telescope_name ?? null,
+    render: (row) => row.observation.metadata.telescope_name ?? 'Not recorded',
+    className: 'hidden md:table-cell',
+  },
+  {
+    key: 'band',
+    label: 'Band (MHz)',
+    isNumeric: true,
+    sortValue: (row) => bandOf(row.observation)?.[0] ?? null,
+    render: (row) =>
+      bandOf(row.observation)
+        ?.map((mhz) => mhz.toFixed(1))
+        .join(' to ') ?? '–',
+    className: 'hidden md:table-cell',
+  },
+  {
+    key: 'length',
+    label: 'Length',
+    isNumeric: true,
+    sortValue: (row) => durationSeconds(row.observation),
+    render: (row) => formatDuration(durationSeconds(row.observation), '–'),
+    className: 'hidden xl:table-cell',
+  },
+  {
+    key: 'candidates',
+    label: 'Candidates',
+    isNumeric: true,
+    sortValue: (row) => row.candidates.length,
+    render: (row) => row.candidates.length,
+    className: 'hidden sm:table-cell',
+  },
+  {
+    key: 'priority',
+    label: 'Best priority',
+    sortValue: (row) => row.priorityRank || null,
+    render: (row) =>
+      row.candidates.length > 0 ? (
+        <PriorityTag priority={candidateFacts(row.candidates[0]).priority} />
+      ) : (
+        '–'
+      ),
+    className: 'hidden lg:table-cell',
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    sortValue: (row) => STATUS_LABELS[row.status],
+    render: (row) => <ArchiveStatusLabel status={row.status} />,
+  },
+  {
+    key: 'stored',
+    label: 'Stored',
+    sortValue: (row) => row.observation.ingested_at,
+    render: (row) => (
+      <span className="whitespace-nowrap">{formatUtc(row.observation.ingested_at)}</span>
+    ),
+    className: 'hidden lg:table-cell',
+  },
+];
 
 export default function ArchivePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedId = searchParams.get('id');
+  const { observations, candidates, observationsError, candidatesError } = useFreshRecords();
+  const [state, setState] = useUrlState(DEFAULTS);
+  const view = VIEWS.find(({ value }) => value === state.view)?.value ?? 'table';
+  const sort = parseSort(state.sort);
 
-  // Observations dataset populated strictly from backend
-  const [observations, setObservations] = useState<ArchivedObservation[]>([]);
+  const rows = useMemo(() => {
+    const linked = candidatesByObservation(candidates ?? []);
+    return (observations ?? []).map((o) => archiveRow(o, linked.get(o.id) ?? []));
+  }, [observations, candidates]);
+  const visible = sortRows(
+    rows.filter((row) => matchesFilters(row, state)),
+    COLUMNS,
+    sort
+  );
+  const dates = [...new Set(rows.map((row) => row.date))].sort().reverse();
+  const isFiltered = visible.length < rows.length;
 
-  // Filter state
-  const [filters, setFilters] = useState<ArchiveFilterState>(NO_FILTERS);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  // Selected observation ID state
-  const [selectedIdState, setSelectedIdState] = useState<string>('');
-
-  // Query real observations and linked candidates from backend
-  useEffect(() => {
-    let isMounted = true;
-
-    Promise.all([
-      fetchAllPages(api.getObservations),
-      fetchAllPages(api.getCandidates).catch(() => {
-        if (isMounted) setLoadError('Candidates could not be loaded, so none are shown here.');
-        return [] as Candidate[];
-      }),
-    ])
-      .then(([records, candidates]) => {
-        if (!isMounted) return;
-        const linked = new Map<string, Candidate[]>();
-        for (const candidate of candidates) {
-          for (const id of candidate.source_observation_ids) {
-            linked.set(id, [...(linked.get(id) ?? []), candidate]);
-          }
-        }
-        const mapped = records.map((record) => toArchived(record, linked.get(record.id) ?? []));
-        setObservations(mapped);
-        setSelectedIdState((current) => current || (mapped[0]?.id ?? ''));
-      })
-      .catch((error: unknown) => {
-        if (isMounted) setLoadError(api.normalizeApiError(error).message);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Selected ID preference: URL search param if valid, otherwise internal state
-  const selectedId = useMemo(() => {
-    if (requestedId && observations.some((o) => o.id === requestedId)) {
-      return requestedId;
-    }
-    return selectedIdState;
-  }, [requestedId, selectedIdState, observations]);
-
-  // Mobile drawer visibility toggle
-  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
-
-  // Dynamic Archive Stats computed from active observations
-  const archiveStats: ArchiveSummaryStats = useMemo(
-    () => ({
-      totalObservations: observations.length,
-      analyzed: observations.filter((o) => o.lastAnalyzed != null).length,
-      candidateEvents: observations.reduce((sum, o) => sum + o.candidates.length, 0),
-      flaggedForReview: observations.filter((o) => o.status === 'review').length,
-    }),
-    [observations]
+  const selected = rows.find((row) => row.id === state.id);
+  const index = visible.findIndex((row) => row.id === state.id);
+  const select = (id: string) => setState({ id });
+  const neighbour = (step: number) => {
+    const row = index < 0 ? undefined : visible[index + step];
+    return row ? () => select(row.id) : null;
+  };
+  useListKeys(
+    visible.map((row) => row.id),
+    selected?.id ?? null,
+    select
   );
 
-  // Available unique dates
-  const availableDates = useMemo(() => {
-    const dates = Array.from(new Set(observations.map((o) => o.date)));
-    return dates.sort((a, b) => b.localeCompare(a));
-  }, [observations]);
-
-  // Filter & Sort observations
-  const filteredObservations = useMemo(() => {
-    return observations
-      .filter((obs) => {
-        // 1. Search Query
-        const q = filters.searchQuery.toLowerCase().trim();
-        if (q) {
-          const matchesId = obs.id.toLowerCase().includes(q);
-          const matchesTarget = obs.targetName.toLowerCase().includes(q);
-          const matchesTelescope = obs.telescope.toLowerCase().includes(q);
-          const matchesFreq = obs.referenceMHz != null && obs.referenceMHz.toString().includes(q);
-          const matchesDate = obs.date.includes(q);
-          const matchesStatus = obs.status.toLowerCase().includes(q);
-          const matchesCandidates = obs.candidates.some((c) => c.id.toLowerCase().includes(q));
-          if (
-            !matchesId &&
-            !matchesTarget &&
-            !matchesTelescope &&
-            !matchesFreq &&
-            !matchesDate &&
-            !matchesStatus &&
-            !matchesCandidates
-          ) {
-            return false;
-          }
-        }
-
-        // 2. Date Filter
-        if (filters.dateFilter !== 'ALL' && obs.date !== filters.dateFilter) {
-          return false;
-        }
-
-        // 3. Status Filter
-        if (filters.statusFilter !== 'ALL' && obs.status !== filters.statusFilter) {
-          return false;
-        }
-
-        // 4. Priority Filter
-        if (filters.priorityFilter !== 'ALL') {
-          const hasPriorityCandidate = obs.candidates.some(
-            (c) => c.facts.priority === filters.priorityFilter
-          );
-          if (!hasPriorityCandidate) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        switch (filters.sortBy) {
-          case 'newest':
-            return b.timestamp.localeCompare(a.timestamp);
-          case 'oldest':
-            return a.timestamp.localeCompare(b.timestamp);
-          case 'candidateCount':
-            return b.candidates.length - a.candidates.length;
-          case 'priority': {
-            const rank = (o: ArchivedObservation) =>
-              Math.max(0, ...o.candidates.map((c) => PRIORITY_RANK[c.facts.priority]));
-            return rank(b) - rank(a);
-          }
-          default:
-            return 0;
-        }
-      });
-  }, [observations, filters]);
-
-  // Selected observation object
-  const selectedObservation = useMemo(() => {
-    return (
-      filteredObservations.find((o) => o.id === selectedId) ||
-      filteredObservations[0] ||
-      observations.find((o) => o.id === selectedId) ||
-      null
-    );
-  }, [filteredObservations, selectedId, observations]);
-
-  // Adjacent observation navigation
-  const currentIndex = useMemo(() => {
-    if (!selectedObservation) return -1;
-    return filteredObservations.findIndex((o) => o.id === selectedObservation.id);
-  }, [filteredObservations, selectedObservation]);
-
-  const hasPrevious = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < filteredObservations.length - 1;
-
-  const handleSelectPrevious = useCallback(() => {
-    if (hasPrevious) {
-      const prevObs = filteredObservations[currentIndex - 1];
-      setSelectedIdState(prevObs.id);
-      setSearchParams({ id: prevObs.id }, { replace: true });
-    }
-  }, [hasPrevious, currentIndex, filteredObservations, setSearchParams]);
-
-  const handleSelectNext = useCallback(() => {
-    if (hasNext) {
-      const nextObs = filteredObservations[currentIndex + 1];
-      setSelectedIdState(nextObs.id);
-      setSearchParams({ id: nextObs.id }, { replace: true });
-    }
-  }, [hasNext, currentIndex, filteredObservations, setSearchParams]);
-
-  const handleSelectObservation = useCallback(
-    (obs: ArchivedObservation) => {
-      setSelectedIdState(obs.id);
-      setSearchParams({ id: obs.id }, { replace: true });
-      setIsMobileDrawerOpen(true);
-    },
-    [setSearchParams]
-  );
-
-  const handleDeleted = useCallback(
-    (id: string) => {
-      setObservations((current) => current.filter((o) => o.id !== id));
-      setSelectedIdState('');
-      setSearchParams({}, { replace: true });
-      setIsMobileDrawerOpen(false);
-    },
-    [setSearchParams]
-  );
-
-  // Keyboard navigation for records (ArrowUp / ArrowDown)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        document.activeElement instanceof HTMLInputElement ||
-        document.activeElement instanceof HTMLTextAreaElement ||
-        document.activeElement instanceof HTMLSelectElement
-      ) {
-        return;
-      }
-
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        handleSelectPrevious();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        handleSelectNext();
-      } else if (e.key === 'Escape') {
-        setIsMobileDrawerOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleSelectPrevious, handleSelectNext]);
+  const found = rows.reduce((sum, row) => sum + row.candidates.length, 0);
+  const analysed = rows.filter((row) => row.observation.last_analyzed_at).length;
+  const inReview = rows.filter((row) => row.status === 'review').length;
+  const unplaced = visible.filter((row) => !hasPosition(row.observation));
 
   return (
     <PageTransition>
-      <div className="min-h-[calc(100vh-2.5rem)] bg-[#F4F1EA] text-[#17202A] flex flex-col selection:bg-[#376A9B]/20 selection:text-[#376A9B]">
-        {/* 1. Header with dynamic counts */}
-        <ArchiveHeader stats={archiveStats} />
+      <PageHeader
+        title="Archive"
+        description={
+          observations
+            ? `${rows.length} stored ${rows.length === 1 ? 'observation' : 'observations'}, ${analysed} analysed, ${found} ${found === 1 ? 'candidate' : 'candidates'}, ${inReview} in review.`
+            : 'Every stored observation, its analysis state and the candidates found in it.'
+        }
+        actions={<LinkButton to="/discover">Add an observation</LinkButton>}
+      />
+      {candidatesError && (
+        <Notice className="mb-4">
+          Candidates could not be loaded, so none are shown here. {candidatesError}
+        </Notice>
+      )}
 
-        {loadError && (
-          <p
-            role="alert"
-            className="border-b border-[#C93B2B]/40 bg-[#FAF4F4] px-4 sm:px-6 py-2.5 text-xs text-[#8C2418]"
-          >
-            {loadError}
-          </p>
-        )}
-
-        {/* 2. Toolbar (Search, Filter, Sort) */}
-        <ArchiveToolbar
-          filters={filters}
-          onFilterChange={setFilters}
-          availableDates={availableDates}
-          totalRecords={observations.length}
-          filteredCount={filteredObservations.length}
-        />
-
-        {/* 3. Main Body: Timeline + Right-Side Drawer */}
-        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
-          {/* Left Column: Timeline List */}
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label="Chronological Observation Records List"
-            className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 outline-none"
-          >
-            {filteredObservations.length > 0 ? (
-              <ArchiveTimeline
-                observations={filteredObservations}
-                selectedObservationId={selectedObservation?.id || ''}
-                onSelectObservation={handleSelectObservation}
+      {!observations ? (
+        observationsError ? (
+          <LoadError
+            title="The archive could not be loaded"
+            message={observationsError}
+            onRetry={() => void refreshRecords()}
+          />
+        ) : (
+          <SkeletonRows />
+        )
+      ) : rows.length === 0 ? (
+        <EmptyState title="No observations yet">
+          Files that you upload or import stay here until you delete them.
+        </EmptyState>
+      ) : (
+        <>
+          <Toolbar>
+            <SearchField
+              label="Search observations"
+              placeholder="Target, telescope, file or ID"
+              value={state.q}
+              onChange={(q) => setState({ q })}
+            />
+            <Select
+              label="Date of storage"
+              value={state.date}
+              onChange={(event) => setState({ date: event.target.value })}
+            >
+              <option value="all">Any date</option>
+              {dates.map((date) => (
+                <option key={date} value={date}>
+                  {date}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Status"
+              value={state.status}
+              onChange={(event) => setState({ status: event.target.value })}
+            >
+              <option value="all">Any status</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Priority"
+              value={state.priority}
+              onChange={(event) => setState({ priority: event.target.value })}
+            >
+              <option value="all">Any priority</option>
+              <option value="HIGH">High priority</option>
+              <option value="MEDIUM">Medium priority</option>
+              <option value="LOW">Low priority</option>
+            </Select>
+            <div className="ml-auto flex items-center gap-3">
+              {isFiltered && (
+                <span role="status" className="text-[13px] text-ink-secondary">
+                  {visible.length} of {rows.length}
+                </span>
+              )}
+              <Segmented<View>
+                label="View"
+                options={VIEWS}
+                value={view}
+                onChange={(next) => setState({ view: next })}
               />
-            ) : (
-              <ArchiveEmptyState
-                searchQuery={filters.searchQuery}
-                onClearFilters={() => setFilters(NO_FILTERS)}
+            </div>
+          </Toolbar>
+
+          <div className="flex items-start gap-6">
+            <div className="min-w-0 flex-1">
+              {visible.length === 0 ? (
+                <EmptyState
+                  title="No observation matches these filters"
+                  actions={<Button onClick={() => setState(NO_FILTERS)}>Clear the filters</Button>}
+                />
+              ) : view === 'map' ? (
+                <>
+                  <SkyMap
+                    observations={visible.map((row) => row.observation)}
+                    candidates={candidates ?? []}
+                    selectedId={selected?.id}
+                  />
+                  {unplaced.length > 0 && (
+                    <p className="mt-3 text-[13px] text-ink-secondary">
+                      Not on the map, because the file gives no coordinates:{' '}
+                      {unplaced.map((row, position) => (
+                        <span key={row.id}>
+                          {position > 0 && ', '}
+                          <button type="button" className="link" onClick={() => select(row.id)}>
+                            {row.name}
+                          </button>
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                </>
+              ) : view === 'timeline' ? (
+                <ArchiveTimeline rows={visible} selectedId={state.id} onSelect={select} />
+              ) : (
+                <DataTable
+                  label="Observations"
+                  columns={
+                    selected
+                      ? COLUMNS.filter(
+                          ({ key }) => !['telescope', 'band', 'length', 'priority'].includes(key)
+                        )
+                      : COLUMNS
+                  }
+                  rows={visible}
+                  rowId={(row) => row.id}
+                  sort={sort}
+                  onSort={(next) => setState({ sort: writeSort(next) })}
+                  selectedId={selected?.id}
+                  onSelect={select}
+                />
+              )}
+            </div>
+            {selected && (
+              <ObservationPanel
+                row={selected}
+                onStep={{ previous: neighbour(-1), next: neighbour(1) }}
+                onClose={() => setState({ id: '' })}
+                onDeleted={() => setState({ id: '' })}
               />
             )}
           </div>
-
-          {/* Right Column: Desktop Docked Detail Drawer */}
-          <aside
-            aria-label="Observation Investigation Detail"
-            className="hidden lg:block w-[420px] xl:w-[460px] h-[calc(100vh-14rem)] sticky top-0 shrink-0"
-          >
-            <ObservationDrawer
-              observation={selectedObservation}
-              onDeleted={handleDeleted}
-              onSelectPrevious={handleSelectPrevious}
-              onSelectNext={handleSelectNext}
-              hasPrevious={hasPrevious}
-              hasNext={hasNext}
-            />
-          </aside>
-
-          {/* Mobile / Tablet Drawer Overlay / Sheet */}
-          {isMobileDrawerOpen && selectedObservation && (
-            <div
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setIsMobileDrawerOpen(false);
-              }}
-              className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
-            >
-              <div
-                className="w-full h-[85vh] bg-[#FAF8F5] rounded-t-[3px] border-t border-[#D6D2C9] shadow-2xl flex flex-col overflow-hidden"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Observation Detail Sheet"
-              >
-                <ObservationDrawer
-                  observation={selectedObservation}
-                  onDeleted={handleDeleted}
-                  onClose={() => setIsMobileDrawerOpen(false)}
-                  onSelectPrevious={handleSelectPrevious}
-                  onSelectNext={handleSelectNext}
-                  hasPrevious={hasPrevious}
-                  hasNext={hasNext}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+        </>
+      )}
     </PageTransition>
   );
 }

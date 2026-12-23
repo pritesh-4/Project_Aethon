@@ -1,105 +1,89 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { Check, Copy } from 'lucide-react';
+
+import { PageHeader } from '@/components/PageHeader.tsx';
+import { Reader } from '@/components/Reader.tsx';
+import { Button } from '@/components/ui/Button.tsx';
 import { PageTransition } from '@/components/ui/motion.tsx';
-import { DossierHeader } from './components/DossierHeader.tsx';
-import { TableOfContents } from './components/TableOfContents.tsx';
-import { DocumentFactsRail } from './components/DocumentFactsRail.tsx';
-import { ExecutiveSummarySection } from './components/ExecutiveSummarySection.tsx';
-import { ImplementationStatusSection } from './components/ImplementationStatusSection.tsx';
-import { TheProblemSection } from './components/TheProblemSection.tsx';
-import { ResearchQuestionsSection } from './components/ResearchQuestionsSection.tsx';
-import { ScientificBasisSection } from './components/ScientificBasisSection.tsx';
-import { SystemArchitectureSection } from './components/SystemArchitectureSection.tsx';
-import { SignalProcessingSection } from './components/SignalProcessingSection.tsx';
-import { DetectorsSection } from './components/DetectorsSection.tsx';
-import { CandidateScoringSection } from './components/CandidateScoringSection.tsx';
-import { EvaluationStrategySection } from './components/EvaluationStrategySection.tsx';
-import { LimitationsSection } from './components/LimitationsSection.tsx';
-import { ReproducibilitySection } from './components/ReproducibilitySection.tsx';
-import { WorkflowSection } from './components/WorkflowSection.tsx';
-import { RoadmapSection } from './components/RoadmapSection.tsx';
-import { EthicsAndRestraintSection } from './components/EthicsAndRestraintSection.tsx';
-import { ReferencesSection } from './components/ReferencesSection.tsx';
-import { TABLE_OF_CONTENTS } from './data/dossierData.ts';
 
-export default function AboutPage() {
-  const [activeSectionId, setActiveSectionId] = useState<string>('executive-summary');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+import { EVIDENCE_SECTIONS } from './sections/evidence.tsx';
+import { PROJECT_SECTIONS } from './sections/project.tsx';
+import { PURPOSE_SECTIONS } from './sections/purpose.tsx';
+import { STATUS_SECTION, SYSTEM_SECTIONS } from './sections/system.tsx';
 
-  // IntersectionObserver to dynamically highlight the currently visible section in TOC
-  useEffect(() => {
-    const observerCallback: IntersectionObserverCallback = (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          setActiveSectionId(entry.target.id);
-        }
-      });
-    };
+const REPOSITORY = 'https://github.com/pritesh-4/Project_Aethon';
+const TITLE = 'AETHON: AI-Assisted Discovery of Anomalous Astronomical Radio Signatures';
+const CITATIONS = {
+  BibTeX: `@misc{aethon2026,
+  title={${TITLE}},
+  author={Project AETHON},
+  year={2026},
+  howpublished={\\url{${REPOSITORY}}},
+  note={Research Prototype Dossier ATR-2026-W01}
+}`,
+  APA: `Project AETHON. (2026). ${TITLE} (Research Dossier ATR-2026-W01). Retrieved from ${REPOSITORY}`,
+};
+type Format = keyof typeof CITATIONS;
 
-    const observerOptions: IntersectionObserverInit = {
-      root: null,
-      rootMargin: '-20% 0px -70% 0px',
-      threshold: 0,
-    };
+const [SUMMARY, ...PURPOSE] = PURPOSE_SECTIONS;
+const SECTIONS = [
+  SUMMARY,
+  STATUS_SECTION,
+  ...PURPOSE,
+  ...SYSTEM_SECTIONS,
+  ...EVIDENCE_SECTIONS,
+  ...PROJECT_SECTIONS,
+];
 
-    const observer = new IntersectionObserver(observerCallback, observerOptions);
+function Cite() {
+  const [copied, setCopied] = useState<Format | null>(null);
+  const [error, setError] = useState(false);
 
-    TABLE_OF_CONTENTS.forEach((item) => {
-      const el = document.getElementById(item.id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, []);
+  const handleCopy = async (format: Format) => {
+    try {
+      await navigator.clipboard.writeText(CITATIONS[format]);
+      setError(false);
+      setCopied(format);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      setError(true);
+    }
+  };
 
   return (
-    <PageTransition className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 font-sans">
-      <article className="space-y-8">
-        {/* Institutional Document Header */}
-        <DossierHeader searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+    <div className="border-t border-border-default pt-4">
+      <h2 className="mb-2 text-[13px] font-medium">Cite this document</h2>
+      <div className="flex gap-2">
+        {(Object.keys(CITATIONS) as Format[]).map((format) => (
+          <Button
+            key={format}
+            size="sm"
+            icon={copied === format ? <Check /> : <Copy />}
+            onClick={() => void handleCopy(format)}
+          >
+            {format}
+          </Button>
+        ))}
+      </div>
+      <p role="status" className="mt-1.5 min-h-5 text-[13px] text-ink-secondary">
+        {error ? 'The browser did not allow copying.' : copied && `${copied} citation copied`}
+      </p>
+      <a href={REPOSITORY} target="_blank" rel="noreferrer" className="link text-[13px]">
+        Source code on GitHub
+      </a>
+    </div>
+  );
+}
 
-        {/* Search Results Alert if active */}
-        {searchQuery.trim() && (
-          <div className="p-3 bg-[#EAE7E0] border border-[#D6D2C9] rounded-[2px] text-xs font-mono text-[#17202A] flex items-center justify-between">
-            <span>FILTERING SECTIONS MATCHING: &ldquo;{searchQuery}&rdquo;</span>
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="text-[#376A9B] hover:underline cursor-pointer"
-            >
-              Reset filter
-            </button>
-          </div>
-        )}
-
-        {/* Multi-Column Document Layout */}
-        <div className="flex flex-col lg:flex-row gap-8 items-start relative">
-          {/* Left Rail: Sticky Table of Contents */}
-          <TableOfContents activeSectionId={activeSectionId} />
-
-          {/* Center Column: Primary Reading Body */}
-          <main className="w-full flex-1 min-w-0 max-w-3xl xl:max-w-4xl space-y-16">
-            <ExecutiveSummarySection />
-            <ImplementationStatusSection />
-            <TheProblemSection />
-            <ResearchQuestionsSection />
-            <ScientificBasisSection />
-            <SystemArchitectureSection />
-            <SignalProcessingSection />
-            <DetectorsSection />
-            <CandidateScoringSection />
-            <EvaluationStrategySection />
-            <LimitationsSection />
-            <ReproducibilitySection />
-            <WorkflowSection />
-            <RoadmapSection />
-            <EthicsAndRestraintSection />
-            <ReferencesSection />
-          </main>
-
-          {/* Right Rail: Document Facts & Citation Tools */}
-          <DocumentFactsRail />
-        </div>
-      </article>
+export default function AboutPage() {
+  return (
+    <PageTransition>
+      <PageHeader
+        title="AI-assisted discovery of anomalous astronomical radio signatures"
+        tabTitle="About"
+        description="An open-set anomaly discovery framework for screening, prioritizing, and investigating uncatalogued spectrotemporal deviations in high-cadence astronomical radio surveys."
+      />
+      <Reader sections={SECTIONS} aside={<Cite />} />
     </PageTransition>
   );
 }

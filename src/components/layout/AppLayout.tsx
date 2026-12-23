@@ -1,57 +1,43 @@
 import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { Toaster } from 'sonner';
+
 import { AppShell } from '@/components/navigation/AppShell.tsx';
 
+const TOAST = { fontFamily: 'var(--font-sans)', fontSize: '13px', borderRadius: '6px' };
+
 export function AppLayout() {
-  const location = useLocation();
-  const isLanding = location.pathname === '/';
-
-  // Landing Page: Full-bleed astronomical prologue
-  if (isLanding) {
-    return (
-      <div className="min-h-screen bg-[#0D141A] text-[#E3EBF2] flex flex-col font-sans selection:bg-[#376A9B]/30 selection:text-[#E3EBF2]">
-        <Outlet />
-        <ScrollRestoration />
-        <Toaster
-          theme="dark"
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              background: '#131E27',
-              border: '1px solid #213240',
-              color: '#E3EBF2',
-              fontFamily: 'var(--font-ui)',
-              fontSize: '12px',
-              borderRadius: '3px',
-            },
-          }}
-        />
-      </div>
-    );
-  }
-
-  // Workstation Shell: Research Desk Workspace
+  const isLanding = useLocation().pathname === '/';
   return (
-    <div className="min-h-screen bg-[#F4F1EA] text-[#17202A] flex flex-col font-sans selection:bg-[#376A9B]/15 selection:text-[#17202A]">
-      <AppShell>
-        <Outlet />
-      </AppShell>
+    <>
+      {isLanding ? (
+        <div className="min-h-dvh bg-instrument text-instrument-ink">
+          <Outlet />
+        </div>
+      ) : (
+        <AppShell>
+          <Outlet />
+        </AppShell>
+      )}
       <ScrollRestoration />
       <Toaster
-        theme="light"
+        theme={isLanding ? 'dark' : 'light'}
         position="bottom-right"
         toastOptions={{
-          style: {
-            background: '#FAF8F5',
-            border: '1px solid #D6D2C9',
-            color: '#17202A',
-            fontFamily: 'var(--font-ui)',
-            fontSize: '12px',
-            borderRadius: '3px',
-            boxShadow: '0 2px 8px rgba(23, 32, 42, 0.08)',
-          },
+          style: isLanding
+            ? {
+                ...TOAST,
+                background: 'var(--color-instrument-surface)',
+                border: '1px solid var(--color-instrument-border)',
+                color: 'var(--color-instrument-ink)',
+              }
+            : {
+                ...TOAST,
+                background: 'var(--color-surface-card)',
+                border: '1px solid var(--color-border-default)',
+                color: 'var(--color-ink)',
+              },
         }}
       />
-    </div>
+    </>
   );
 }

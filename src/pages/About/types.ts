@@ -11,7 +11,6 @@ export interface ImplementationItem {
 
 export interface ArchitectureStage {
   id: string;
-  number: string;
   name: string;
   layer: 'Observational' | 'Signal Processing' | 'Machine Learning' | 'Scientific Interface';
   input: string;
@@ -22,7 +21,6 @@ export interface ArchitectureStage {
 }
 
 export interface CandidateLifecycleStage {
-  step: string;
   title: string;
   description: string;
   criteria: string;
@@ -42,7 +40,10 @@ export interface EvaluationBaseline {
   name: string;
   type: string;
   mechanism: string;
-  roleInEvaluation: string;
+  /** Of 17 injected signals. */
+  found: number;
+  /** Of 10 noise-only files; null when the source does not say. */
+  falseFiles: number | null;
 }
 
 export interface ReferenceItem {
@@ -53,11 +54,4 @@ export interface ReferenceItem {
   venue: string;
   doiOrUrl?: string;
   relevance: string;
-}
-
-export interface TableOfContentsEntry {
-  id: string;
-  number: string;
-  title: string;
-  purpose: string;
 }

@@ -1,14 +1,46 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
-export function PageHeader({ title, children }: { title: string; children: ReactNode }) {
+export interface PageHeaderProps {
+  title: string;
+  /** Browser tab title, when the heading alone would not identify the page. */
+  tabTitle?: string;
+  description?: ReactNode;
+  /** The way back up from a record, above its title. */
+  trail?: ReactNode;
+  /** Tags beside the title. */
+  tags?: ReactNode;
+  actions?: ReactNode;
+}
+
+export function PageHeader({
+  title,
+  tabTitle = title,
+  description,
+  trail,
+  tags,
+  actions,
+}: PageHeaderProps) {
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${tabTitle} | AETHON`;
+    return () => {
+      document.title = previous;
+    };
+  }, [tabTitle]);
+
   return (
-    <header className="border-b border-[#D6D2C9] bg-[#FAF8F5] px-4 sm:px-6 py-6 sm:py-8 font-sans">
-      <div className="max-w-5xl mx-auto">
-        <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-[#17202A] font-serif">
-          {title}
-        </h1>
-        <div className="text-sm text-[#56616A] leading-relaxed mt-1 max-w-2xl">{children}</div>
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-5">
+      <div className="min-w-0 flex-1 basis-80">
+        {trail && <div className="mb-1.5">{trail}</div>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="min-w-0 text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] break-words">
+            {title}
+          </h1>
+          {tags}
+        </div>
+        {description && <div className="mt-0.5 max-w-[70ch] text-ink-secondary">{description}</div>}
       </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }

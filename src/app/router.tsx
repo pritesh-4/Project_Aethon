@@ -1,32 +1,22 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+
 import { AppLayout } from '@/components/layout/AppLayout.tsx';
+import { Skeleton, SkeletonRows } from '@/components/ui/states.tsx';
 
-const LandingPage = lazy(() => import('@/pages/Landing/index.tsx'));
-const ObservatoryPage = lazy(() => import('@/pages/Observatory/index.tsx'));
-const DiscoverPage = lazy(() => import('@/pages/Discover/index.tsx'));
-const CandidatesPage = lazy(() => import('@/pages/Candidates/index.tsx'));
-const AnalysisPage = lazy(() => import('@/pages/Analysis/index.tsx'));
-const ArchivePage = lazy(() => import('@/pages/Archive/index.tsx'));
-const CadencePage = lazy(() => import('@/pages/Cadence/index.tsx'));
-const Blc1Page = lazy(() => import('@/pages/Blc1/index.tsx'));
-const ModelPage = lazy(() => import('@/pages/Model/index.tsx'));
-const AboutPage = lazy(() => import('@/pages/About/index.tsx'));
-const NotFoundPage = lazy(() => import('@/pages/NotFound/index.tsx'));
-
-function LazyRoute({ children }: { children: ReactNode }) {
+/** Pages load on demand; the placeholder has the shape of a page, so nothing jumps. */
+function page(load: () => Promise<{ default: ComponentType }>) {
+  const Page = lazy(load);
   return (
     <Suspense
       fallback={
-        <div className="flex h-[40vh] w-full items-center justify-center font-sans text-xs text-[#56616A] select-none">
-          <div className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#376A9B]" />
-            <span>Loading...</span>
-          </div>
+        <div className="space-y-6">
+          <Skeleton className="h-7 w-52" />
+          <SkeletonRows />
         </div>
       }
     >
-      {children}
+      <Page />
     </Suspense>
   );
 }
@@ -36,102 +26,18 @@ const router = createBrowserRouter([
     path: '/',
     element: <AppLayout />,
     children: [
-      {
-        index: true,
-        element: (
-          <LazyRoute>
-            <LandingPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'observatory',
-        element: (
-          <LazyRoute>
-            <ObservatoryPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'discover',
-        element: (
-          <LazyRoute>
-            <DiscoverPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'candidates',
-        element: (
-          <LazyRoute>
-            <CandidatesPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'archive',
-        element: (
-          <LazyRoute>
-            <ArchivePage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'analysis',
-        element: (
-          <LazyRoute>
-            <AnalysisPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'analysis/:signalId',
-        element: (
-          <LazyRoute>
-            <AnalysisPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'cadence',
-        element: (
-          <LazyRoute>
-            <CadencePage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'blc1',
-        element: (
-          <LazyRoute>
-            <Blc1Page />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'model',
-        element: (
-          <LazyRoute>
-            <ModelPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: 'about',
-        element: (
-          <LazyRoute>
-            <AboutPage />
-          </LazyRoute>
-        ),
-      },
-      {
-        path: '*',
-        element: (
-          <LazyRoute>
-            <NotFoundPage />
-          </LazyRoute>
-        ),
-      },
+      { index: true, element: page(() => import('@/pages/Landing/index.tsx')) },
+      { path: 'overview', element: page(() => import('@/pages/Overview/index.tsx')) },
+      { path: 'discover', element: page(() => import('@/pages/Discover/index.tsx')) },
+      { path: 'observatory', element: page(() => import('@/pages/Observatory/index.tsx')) },
+      { path: 'candidates', element: page(() => import('@/pages/Candidates/index.tsx')) },
+      { path: 'analysis/:signalId?', element: page(() => import('@/pages/Analysis/index.tsx')) },
+      { path: 'cadence', element: page(() => import('@/pages/Cadence/index.tsx')) },
+      { path: 'archive', element: page(() => import('@/pages/Archive/index.tsx')) },
+      { path: 'model', element: page(() => import('@/pages/Model/index.tsx')) },
+      { path: 'blc1', element: page(() => import('@/pages/Blc1/index.tsx')) },
+      { path: 'about', element: page(() => import('@/pages/About/index.tsx')) },
+      { path: '*', element: page(() => import('@/pages/NotFound/index.tsx')) },
     ],
   },
 ]);

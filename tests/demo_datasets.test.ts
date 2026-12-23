@@ -7,7 +7,7 @@ import {
   type PublicDatasetItem,
   type ObservationRecordResponse,
 } from '../src/types/schemas.ts';
-import { mapObservationToDiscoveryMeta } from '../src/pages/Discover/utils.ts';
+import { bandOf, durationSeconds, nameOf } from '../src/lib/observations.ts';
 
 test('DemoSampleInfoSchema validates synthetic and real astronomy demo sample fixtures', () => {
   const syntheticSample = {
@@ -194,7 +194,7 @@ test('Public dataset auto-selection rejects incompatible and oversized items', (
   assert.equal(selectedWithGood.id, 'bl-fil-good-3');
 });
 
-test('mapObservationToDiscoveryMeta correctly preserves dimensions and flags synthetic data', () => {
+test('Name, band and length of an observation come from its header', () => {
   const synthRecord: ObservationRecordResponse = {
     id: 'OBS_SYNTH_01',
     original_filename: 'synthetic_tone.fil',
@@ -229,13 +229,9 @@ test('mapObservationToDiscoveryMeta correctly preserves dimensions and flags syn
     warnings: [],
   };
 
-  const metaSynth = mapObservationToDiscoveryMeta(synthRecord);
-  assert.equal(metaSynth.id, 'OBS_SYNTH_01');
-  assert.equal(metaSynth.channelCount, 64);
-  assert.equal(metaSynth.timeSampleCount, 32);
-  assert.equal(metaSynth.samplesCount, 64 * 32);
-  assert.equal(metaSynth.isSynthetic, true);
-  assert.equal(metaSynth.provenanceSource, 'AETHON Signal Lab (Synthetic Demo)');
+  assert.equal(nameOf(synthRecord), 'SYNTH-BEACON-01');
+  assert.deepEqual(bandOf(synthRecord), [1419.936, 1420.064]);
+  assert.equal(durationSeconds(synthRecord), 32);
 
   const realRecord: ObservationRecordResponse = {
     id: 'OBS_REAL_01',
@@ -270,13 +266,9 @@ test('mapObservationToDiscoveryMeta correctly preserves dimensions and flags syn
     warnings: [],
   };
 
-  const metaReal = mapObservationToDiscoveryMeta(realRecord, 'Green Bank Telescope');
-  assert.equal(metaReal.id, 'OBS_REAL_01');
-  assert.equal(metaReal.channelCount, 70);
-  assert.equal(metaReal.timeSampleCount, 32);
-  assert.equal(metaReal.samplesCount, 70 * 32);
-  assert.equal(metaReal.isSynthetic, false);
-  assert.equal(metaReal.provenanceSource, 'Green Bank Telescope');
+  assert.equal(nameOf(realRecord), 'HIP35136');
+  assert.deepEqual(bandOf(realRecord), [1340.0, 1340.195]);
+  assert.equal(durationSeconds(realRecord)?.toFixed(3), '34.368');
 });
 
 test('Spectral slice bounds clamping avoids out-of-range index errors for small fixtures', () => {

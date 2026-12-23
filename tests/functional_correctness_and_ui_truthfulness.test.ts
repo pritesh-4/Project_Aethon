@@ -10,7 +10,7 @@ import {
   PublicDatasetItemSchema,
   PublicDatasetQueryResponseSchema,
 } from '../src/types/schemas.ts';
-import { mapObservationToDiscoveryMeta } from '../src/pages/Discover/utils.ts';
+import { bandOf, durationSeconds, formatDuration, nameOf } from '../src/lib/observations.ts';
 import type { ObservationRecordResponse } from '../src/types/schemas.ts';
 
 // ==============================================================================
@@ -62,7 +62,7 @@ test('Task 02: Error normalization handles 404, 500, network loss, and timeout',
     message: 'Network Error',
   });
   assert.equal(errNet.code, 'NETWORK_DISCONNECTED');
-  assert.ok(errNet.message.includes('Unable to connect to AETHON backend'));
+  assert.ok(errNet.message.includes('server cannot be reached'));
 });
 
 test('Task 02: Empty candidate list and observation responses parse safely', () => {
@@ -128,57 +128,11 @@ test('Task 02: Truthful mapping preserves null for missing SNR, drift, and coord
     warnings: [],
   };
 
-  const mapped = mapObservationToDiscoveryMeta(minimalObs, 'Local Test');
-
-  // Verify missing values are strictly null or clear unavailable text, never fabricated
-  assert.equal(mapped.frequencyMHz, null, 'Must not invent fallback frequency');
-  assert.equal(mapped.bandwidthMHz, null, 'Must not invent fallback bandwidth');
-  assert.equal(mapped.coordinates.ra, null, 'Must not fabricate Right Ascension');
-  assert.equal(mapped.coordinates.dec, null, 'Must not fabricate Declination');
-  assert.equal(mapped.telescope, null, 'Must not invent telescope name');
-  assert.equal(
-    mapped.isSynthetic,
-    false,
-    'Natural upload must not be labeled synthetic without marker'
-  );
-});
-
-test('Task 02: Synthetic observations are unambiguously tagged with provenance', () => {
-  const syntheticObs: ObservationRecordResponse = {
-    id: 'obs_synth_beacon_99',
-    original_filename: 'synth.fil',
-    format: 'fil',
-    file_size_bytes: 8192,
-    sha256: '1234567890123456789012345678901234567890123456789012345678901234',
-    ingested_at: '2026-10-11T12:00:00Z',
-    status: 'ingested',
-    metadata: {
-      time_sample_count: 32,
-      channel_count: 64,
-      frequency_unit: 'MHz',
-      time_unit: 's',
-      source_name: 'SYNTH-BEACON-01',
-      raw_header: {},
-    },
-    provenance: {
-      parser_name: 'synthetic_generator',
-      parser_version: '1.0.0',
-      parsed_at: '2026-10-11T12:00:00Z',
-      source_format: 'fil',
-      notes: 'Controlled synthetic benchmark for pipeline calibration',
-    },
-    warnings: [],
-  };
-
-  const mapped = mapObservationToDiscoveryMeta(
-    syntheticObs,
-    'AETHON Signal Lab (Synthetic Benchmark)'
-  );
-  assert.equal(mapped.isSynthetic, true, 'Synthetic benchmark must be recognized as synthetic');
-  assert.ok(
-    Boolean(mapped.provenanceSource?.includes('Synthetic')),
-    'Provenance must clearly reflect synthetic origin'
-  );
+  // Missing values stay null or say that they are missing
+  assert.equal(bandOf(minimalObs), null, 'Must not invent a band');
+  assert.equal(durationSeconds(minimalObs), null, 'Must not invent a length');
+  assert.equal(formatDuration(durationSeconds(minimalObs)), 'Not recorded');
+  assert.equal(nameOf(minimalObs), minimalObs.original_filename, 'Must not invent a target');
 });
 
 // ==============================================================================

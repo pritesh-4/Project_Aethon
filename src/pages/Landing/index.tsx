@@ -72,7 +72,7 @@ export default function LandingPage() {
             <button type="button" onClick={() => credits.current?.showModal()}>
               Credits
             </button>
-            <Link className="skip" to="/observatory">
+            <Link className="skip" to="/overview">
               Observatory
             </Link>
           </nav>
@@ -146,7 +146,7 @@ export default function LandingPage() {
           <h1>AETHON</h1>
           <p>Observation instrument for the unclassified sky.</p>
           <div className="actions">
-            <Link className="primary" to="/observatory">
+            <Link className="primary" to="/overview">
               Open the app
             </Link>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">

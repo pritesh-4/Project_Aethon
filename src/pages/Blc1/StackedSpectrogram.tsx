@@ -23,18 +23,21 @@ export function StackedSpectrogram({
     const block = blocks.find((b) => row >= b.row_start && row < b.row_stop);
     if (power == null || !block) return;
     setReadout(
-      `${block.pointing.pointing_type} ${block.pointing.source_name} · ${offsets[column].toFixed(0)} Hz · power ${power.toFixed(2)}`
+      `${block.pointing.pointing_type} ${block.pointing.source_name}, ${offsets[column].toFixed(0)} Hz, power ${power.toFixed(2)}`
     );
   };
 
   return (
-    <figure className="rounded-[2px] border border-[#213240] bg-[#0D141A] overflow-hidden">
-      <div className="flex border-b border-[#213240] bg-[#131E27]" aria-hidden="true">
+    <figure className="overflow-hidden rounded-md bg-instrument">
+      <div
+        className="flex border-b border-instrument-border bg-instrument-surface"
+        aria-hidden="true"
+      >
         {blocks.map((block) => (
           <div
             key={block.pointing.observation_id}
             style={{ flexGrow: block.row_stop - block.row_start, flexBasis: 0 }}
-            className="min-w-0 overflow-hidden border-r border-[#213240] py-1 text-center font-mono text-[10px] text-[#A6B7C6] last:border-r-0"
+            className="min-w-0 overflow-hidden border-r border-instrument-border py-1 text-center font-mono text-xs text-instrument-secondary last:border-r-0"
           >
             <span
               className={block.pointing.pointing_type === 'OFF' ? 'hidden sm:inline' : undefined}
@@ -51,12 +54,12 @@ export function StackedSpectrogram({
         onMouseLeave={() => setReadout(null)}
         className="block h-56 sm:h-72 w-full cursor-crosshair [image-rendering:pixelated]"
       />
-      <figcaption className="flex justify-between gap-3 border-t border-[#213240] bg-[#131E27] px-3 py-1.5 font-mono text-[11px] text-[#A6B7C6]">
+      <figcaption className="flex justify-between gap-3 border-t border-instrument-border bg-instrument-surface px-3 py-2 text-instrument-secondary!">
         <span>
           {readout ??
-            `Time → · ${offsets[0].toFixed(0)} to ${offsets[offsets.length - 1].toFixed(0)} Hz from the first detection`}
+            `Time runs to the right. ${offsets[0].toFixed(0)} to ${offsets[offsets.length - 1].toFixed(0)} Hz from the first detection`}
         </span>
-        <span className="shrink-0 text-[#E0B060]">Simulated</span>
+        <span className="shrink-0 text-instrument-mark">Simulated</span>
       </figcaption>
     </figure>
   );

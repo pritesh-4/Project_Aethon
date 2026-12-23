@@ -1,5 +1,7 @@
 import type { RunStage } from '@/lib/runs.ts';
-import { Check, Loader2, Circle, AlertCircle } from 'lucide-react';
+import { Check, CircleX, LoaderCircle } from 'lucide-react';
+
+import { cn } from '@/lib/utils.ts';
 
 export interface RunProgressProps {
   stage: RunStage;
@@ -8,103 +10,76 @@ export interface RunProgressProps {
   hasFailed?: boolean;
 }
 
-const STEPS: { id: RunStage; name: string; desc: string }[] = [
-  { id: 'queued', name: 'Queue', desc: 'Runs are processed one at a time' },
-  { id: 'scanning', name: 'Scan', desc: 'Search the whole file for tracks and bursts' },
-  { id: 'measuring', name: 'Measure', desc: 'Drift rate, persistence and data quality' },
-  { id: 'scoring', name: 'Score', desc: 'Interference rules, priority score, save' },
+const STEPS: { id: RunStage; name: string; detail: string }[] = [
+  { id: 'queued', name: 'Queue', detail: 'Runs go one at a time' },
+  { id: 'scanning', name: 'Scan', detail: 'Tracks and bursts in the whole file' },
+  { id: 'measuring', name: 'Measure', detail: 'Drift rate, persistence, data quality' },
+  { id: 'scoring', name: 'Score', detail: 'Interference rules, priority, save' },
 ];
 
-export function RunProgress({ stage, progress, hasFailed }: RunProgressProps) {
-  const currentIdx = stage === 'complete' ? STEPS.length : STEPS.findIndex((s) => s.id === stage);
+export function RunProgress({ stage, progress, hasFailed = false }: RunProgressProps) {
+  const current = stage === 'complete' ? STEPS.length : STEPS.findIndex((s) => s.id === stage);
   const percent = Math.round(progress * 100);
 
   return (
-    <div className="select-none font-sans border border-[#D6D2C9] bg-[#FAF8F5] rounded-[2px] p-4 my-2 shadow-xs">
-      <div className="flex items-center justify-between pb-3 border-b border-[#D6D2C9] text-xs">
-        <span className="font-mono text-[11px] text-[#76828D]">Analysis run</span>
-        <span className="text-[11px] font-mono text-[#56616A]">
+    <div>
+      <div className="mb-2 flex items-baseline justify-between text-[13px]">
+        <span className="font-medium">
           {hasFailed
-            ? `Stopped at stage ${stage}`
+            ? `The run stopped at “${STEPS[current]?.name ?? stage}”`
             : stage === 'complete'
-              ? 'Execution completed'
-              : `${percent}%`}
+              ? 'Run finished'
+              : 'Analysis run'}
         </span>
+        <span className="font-mono">{percent}%</span>
       </div>
-
       <div
         role="progressbar"
         aria-label="Analysis progress"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className="h-1 bg-[#EAE7E0] overflow-hidden"
+        className="h-1 overflow-hidden rounded-full bg-surface-hover"
       >
         <div
-          className={`h-full transition-[width] duration-500 ease-out ${
-            hasFailed ? 'bg-[#C93B2B]' : 'bg-[#376A9B]'
-          }`}
-          style={{ width: `${percent}%` }}
+          className={cn(
+            'h-full origin-left transition-transform duration-500 ease-out',
+            hasFailed ? 'bg-error' : 'bg-scientific'
+          )}
+          style={{ transform: `scaleX(${progress})` }}
         />
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] pt-3">
-        {STEPS.map((step, idx) => {
-          const isComplete = idx < currentIdx;
-          const isActive = idx === currentIdx && !hasFailed;
-          const isFailed = idx === currentIdx && Boolean(hasFailed);
-
+      <ol className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        {STEPS.map((step, index) => {
+          const isDone = index < current;
+          const isCurrent = index === current;
           return (
-            <div
+            <li
               key={step.id}
-              className="py-2 sm:py-0 px-0 sm:px-4 first:sm:pl-0 last:sm:pr-0 flex flex-col justify-between"
+              aria-current={isCurrent ? 'step' : undefined}
+              className="text-[13px] text-ink-secondary"
             >
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] text-[#76828D] font-mono">0{idx + 1}</span>
-                  {isFailed ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C93B2B] font-mono">
-                      <AlertCircle className="h-3 w-3" />
-                      Failed
-                    </span>
-                  ) : isComplete ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3D7D54] font-mono">
-                      <Check className="h-3 w-3" />
-                      Complete
-                    </span>
-                  ) : isActive ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#376A9B] font-mono">
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      Active
-                    </span>
+              <span
+                className={cn(
+                  'flex items-center gap-1.5 font-medium',
+                  isDone && 'text-ink',
+                  isCurrent && (hasFailed ? 'text-error-ink' : 'text-scientific-ink')
+                )}
+              >
+                {step.name}
+                {isDone && <Check aria-label="done" className="size-3.5 text-verified" />}
+                {isCurrent &&
+                  (hasFailed ? (
+                    <CircleX aria-label="failed" className="size-3.5" />
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#76828D] font-mono">
-                      <Circle className="h-2 w-2" />
-                      Waiting
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  className={`text-xs font-medium tracking-normal ${
-                    isFailed
-                      ? 'text-[#C93B2B]'
-                      : isActive
-                        ? 'text-[#376A9B]'
-                        : isComplete
-                          ? 'text-[#17202A]'
-                          : 'text-[#76828D]'
-                  }`}
-                >
-                  {step.name}
-                </div>
-              </div>
-
-              <p className="mt-1 text-[11px] text-[#56616A] leading-snug">{step.desc}</p>
-            </div>
+                    <LoaderCircle aria-label="running" className="size-3.5 animate-spin" />
+                  ))}
+              </span>
+              {step.detail}
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 }

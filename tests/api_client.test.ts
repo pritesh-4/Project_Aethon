@@ -40,7 +40,7 @@ test('Error normalization converts network and HTTP errors accurately', () => {
     name: 'AxiosError',
   };
   const netNorm = normalizeApiError(fakeAxiosNetErr);
-  assert.ok(netNorm.message.includes('Unable to connect to AETHON backend service'));
+  assert.ok(netNorm.message.includes('server cannot be reached'));
   assert.equal(netNorm.code, 'NETWORK_DISCONNECTED');
 
   // 4. Simulated Axios Timeout
@@ -51,7 +51,7 @@ test('Error normalization converts network and HTTP errors accurately', () => {
     name: 'AxiosError',
   };
   const timeoutNorm = normalizeApiError(fakeTimeoutErr);
-  assert.ok(timeoutNorm.message.includes('timed out'));
+  assert.ok(timeoutNorm.message.includes('took too long'));
   assert.equal(timeoutNorm.code, 'REQUEST_TIMEOUT');
 
   // 5. Simulated FastAPI 422 Validation Error
@@ -82,7 +82,7 @@ test('Error normalization converts network and HTTP errors accurately', () => {
     },
   };
   const norm413 = normalizeApiError(fake413);
-  assert.ok(norm413.message.includes('100MB'));
+  assert.ok(norm413.message.includes('100 MB'));
   assert.equal(norm413.code, 'PAYLOAD_TOO_LARGE');
 
   // 7. Simulated 404 Not Found

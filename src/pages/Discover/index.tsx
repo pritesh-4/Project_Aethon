@@ -1,260 +1,345 @@
-import { useState, useRef, useEffect } from 'react';
-import { PageTransition } from '@/components/ui/motion.tsx';
+import { useRef, useState } from 'react';
+import { ArrowRight, X } from 'lucide-react';
 
-import type { DiscoveryObservationMeta, SearchConfig } from './types.ts';
-import { mapObservationToDiscoveryMeta, toRunConfig } from './utils.ts';
-
-import { DiscoveryHeader } from './components/DiscoveryHeader.tsx';
-import { ObservationInput } from './components/ObservationInput.tsx';
-import { SearchSettings } from './components/SearchSettings.tsx';
-import { SignalAnalysisViewport } from './components/SignalAnalysisViewport.tsx';
-import { DiscoveryResults } from './components/DiscoveryResults.tsx';
-import { CandidateSummary } from './components/CandidateSummary.tsx';
-import { Button } from '@/components/ui/Button.tsx';
-import { ArrowRight, RotateCcw, AlertCircle, AlertTriangle, X } from 'lucide-react';
-import { api } from '@/lib/api.ts';
-import { stageOf } from '@/lib/runs.ts';
-import { useAnalysisRun } from '@/lib/useAnalysisRun.ts';
+import { CandidateChoice } from '@/components/CandidateChoice.tsx';
+import { FactList } from '@/components/FactList.tsx';
+import { PageHeader } from '@/components/PageHeader.tsx';
 import { RunProgress } from '@/components/RunProgress.tsx';
+import { SpectrogramView } from '@/components/SpectrogramView.tsx';
+import { SyntheticTag } from '@/components/tags.tsx';
+import { UploadForm } from '@/components/UploadForm.tsx';
+import { Button, LinkButton } from '@/components/ui/Button.tsx';
+import { Segmented, Tabs, type Choice } from '@/components/ui/controls.tsx';
+import { PageTransition } from '@/components/ui/motion.tsx';
+import { Section } from '@/components/ui/Section.tsx';
+import { Notice } from '@/components/ui/states.tsx';
+import { candidateFacts } from '@/lib/candidates.ts';
+import {
+  bandOf,
+  durationSeconds,
+  formatBytes,
+  formatDuration,
+  nameOf,
+} from '@/lib/observations.ts';
+import { useFreshRecords } from '@/lib/records.ts';
+import { stageOf } from '@/lib/runs.ts';
+import { useAnalysisRun, type AnalysisRunState } from '@/lib/useAnalysisRun.ts';
+import { useUrlState } from '@/lib/useUrlState.ts';
+import type { ObservationRecordResponse } from '@/types/schemas.ts';
 
-export default function DiscoverPage() {
-  const [observation, setObservation] = useState<DiscoveryObservationMeta | null>(null);
-  const [catalogObservations, setCatalogObservations] = useState<DiscoveryObservationMeta[]>([]);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
-  const [searchConfig, setSearchConfig] = useState<SearchConfig>({
-    sensitivity: 'standard',
-    rejectTerrestrialRfi: true,
-  });
-  const candidatesRef = useRef<HTMLDivElement | null>(null);
+import { ArchiveSearch } from './components/ArchiveSearch.tsx';
+import { SampleList } from './components/SampleList.tsx';
+import { StoredList } from './components/StoredList.tsx';
+import { toRunConfig, type SearchConfig, type SearchSensitivity } from './utils.ts';
 
-  const analysis = useAnalysisRun(observation?.id ?? null);
+type Source = 'samples' | 'archive' | 'stored' | 'upload';
+
+const SOURCES: Choice<Source>[] = [
+  { value: 'samples', label: 'Samples' },
+  { value: 'archive', label: 'Public archive' },
+  { value: 'stored', label: 'My observations' },
+  { value: 'upload', label: 'Upload' },
+];
+
+const SENSITIVITY: (Choice<SearchSensitivity> & { effect: string })[] = [
+  {
+    value: 'standard',
+    label: 'Standard',
+    effect: 'About one false track per thousand searched blocks.',
+  },
+  {
+    value: 'high',
+    label: 'High',
+    effect: 'Finds fainter tracks, with about 100 times more false ones.',
+  },
+];
+
+function SearchPanel({
+  observation,
+  config,
+  onConfig,
+  onStart,
+}: {
+  observation: ObservationRecordResponse | undefined;
+  config: SearchConfig;
+  onConfig: (config: SearchConfig) => void;
+  onStart: () => void;
+}) {
+  const band = observation && bandOf(observation);
+  return (
+    <div className="space-y-5">
+      {observation ? (
+        <div>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold break-words">{nameOf(observation)}</h2>
+            {observation.is_synthetic && <SyntheticTag />}
+          </div>
+          <FactList
+            rows={[
+              ['Telescope', observation.metadata.telescope_name ?? 'Not recorded'],
+              [
+                'Band',
+                band ? `${band[0].toFixed(2)} to ${band[1].toFixed(2)} MHz` : 'Not recorded',
+              ],
+              ['Length', formatDuration(durationSeconds(observation))],
+              ['Right ascension', observation.metadata.ra_str ?? 'Not recorded'],
+              ['Declination', observation.metadata.dec_str ?? 'Not recorded'],
+              [
+                'File',
+                `${observation.original_filename} (${formatBytes(observation.file_size_bytes)})`,
+              ],
+              ['ID', observation.id],
+            ]}
+          />
+        </div>
+      ) : (
+        <div>
+          <h2 className="text-base font-semibold">No observation chosen</h2>
+          <p className="text-ink-secondary">Take a sample, import a file or upload your own.</p>
+        </div>
+      )}
+
+      <div>
+        <p className="mb-1.5 text-[13px] font-medium">Sensitivity</p>
+        <Segmented<SearchSensitivity>
+          label="Sensitivity"
+          options={SENSITIVITY}
+          value={config.sensitivity}
+          onChange={(sensitivity) => onConfig({ ...config, sensitivity })}
+        />
+        <p className="mt-1.5 text-[13px] text-ink-secondary">
+          {SENSITIVITY.find(({ value }) => value === config.sensitivity)?.effect}
+        </p>
+      </div>
+
+      <label className="flex gap-2.5">
+        <input
+          type="checkbox"
+          checked={config.rejectTerrestrialRfi}
+          onChange={(event) => onConfig({ ...config, rejectTerrestrialRfi: event.target.checked })}
+          className="mt-0.5 size-4 shrink-0"
+        />
+        <span className="text-[13px]">
+          <span className="block font-medium">Apply the interference rules</span>
+          <span className="text-ink-secondary">
+            Lowers the priority of signals in known transmitter bands. Nothing is deleted.
+          </span>
+        </span>
+      </label>
+
+      <div>
+        <Button
+          variant="primary"
+          icon={<ArrowRight />}
+          disabled={!observation}
+          onClick={onStart}
+          className="w-full"
+        >
+          Start the search
+        </Button>
+        <p className="mt-2 text-[13px] text-ink-secondary">
+          The whole file is searched. The run continues on the server if you leave this page.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function RunView({
+  observation,
+  analysis,
+}: {
+  observation: ObservationRecordResponse;
+  analysis: AnalysisRunState;
+}) {
+  const [candidateId, setCandidateId] = useState<string | null>(null);
   const { run, candidates, isActive } = analysis;
   const stage = stageOf(run, isActive);
   const isComplete = stage === 'complete';
-  const hasFailed = run?.status === 'failed';
-  const selectedCandidate =
-    candidates.find((c) => c.candidate_id === selectedCandidateId) ?? candidates[0] ?? null;
-
-  useEffect(() => {
-    let isCancelled = false;
-    api
-      .getObservations({ limit: 12 })
-      .then(({ items }) => {
-        if (isCancelled) return;
-        const list = items.map((item) =>
-          mapObservationToDiscoveryMeta(
-            item,
-            item.provenance.notes?.includes('Breakthrough')
-              ? 'Breakthrough Listen Archive'
-              : 'Local Ingested'
-          )
-        );
-        setCatalogObservations(list);
-        setObservation((current) => current ?? list[0] ?? null);
-      })
-      .catch((error: unknown) => {
-        if (!isCancelled) setCatalogError(api.normalizeApiError(error).message);
-      });
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
-
-  const handleSelectObservation = (obs: DiscoveryObservationMeta) => {
-    setObservation(obs);
-    setCatalogObservations((prev) =>
-      prev.some((item) => item.id === obs.id) ? prev : [obs, ...prev]
-    );
-    analysis.reset();
-  };
-
-  const handleStart = () => void analysis.start(toRunConfig(searchConfig));
+  const summary = run?.results_summary;
+  const selected = candidates.find((c) => c.candidate_id === candidateId) ?? candidates[0] ?? null;
 
   return (
-    <PageTransition className="space-y-0">
-      {/* 1. Scientific Header */}
-      <DiscoveryHeader stage={stage} />
-
-      {/* Main Scientific Procedure Container */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {catalogError && !observation && (
-          <p
-            role="alert"
-            className="border border-[#C93B2B]/40 bg-[#FAF4F4] rounded-[3px] p-4 text-xs text-[#8C2418]"
-          >
-            Stored observations could not be loaded. {catalogError}
-          </p>
-        )}
-
-        {analysis.error && (
-          <div
-            role="alert"
-            className="border border-[#C93B2B]/40 bg-[#FAF4F4] rounded-[3px] p-4 text-xs font-sans space-y-2 shadow-xs animate-in fade-in duration-150"
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-[#C93B2B] shrink-0" />
-              <span className="font-semibold text-sm text-[#17202A]">
-                {hasFailed ? `The run stopped while ${stage}` : 'The run could not be followed'}
-              </span>
-            </div>
-            <p className="text-xs text-[#56616A] leading-relaxed">{analysis.error}</p>
-            <div className="pt-1 flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<RotateCcw className="h-3 w-3" />}
-                onClick={handleStart}
-              >
-                Retry screening
-              </Button>
-              <Button variant="ghost" size="sm" onClick={analysis.reset}>
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {run?.status === 'cancelled' && (
-          <p
-            role="status"
-            className="border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] p-4 text-xs text-[#56616A]"
-          >
-            The run was cancelled. No candidates were saved from it.
-          </p>
-        )}
-
-        {/* STAGE 1: OBSERVATION INPUT & SEARCH SETTINGS */}
-        <ObservationInput
-          selectedObservation={observation}
-          onSelectObservation={handleSelectObservation}
-          catalogObservations={catalogObservations}
-          disabled={isActive}
-        />
-
-        {/* STAGE 2: OPTIONAL SEARCH SETTINGS */}
-        {!isActive && !isComplete && (
-          <SearchSettings config={searchConfig} onChange={setSearchConfig} disabled={isActive} />
-        )}
-
-        {/* STAGE 3: INITIATE DISCOVERY (CLEAR PRIMARY ACTION / IDLE STATE) */}
-        {!isActive && !isComplete && (
-          <div className="pt-2 pb-6 border-t border-[#D6D2C9] select-none">
-            {observation ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-[3px] bg-[#FAF8F5] border border-[#376A9B]/40 shadow-xs">
-                <div className="space-y-1 text-left">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-[#3D7D54]" />
-                    <span className="text-sm font-semibold text-[#17202A]">
-                      Observation ready for screening
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#56616A]">
-                    Observation{' '}
-                    <span className="font-mono text-[#376A9B] font-semibold">{observation.id}</span>{' '}
-                    will be searched from the first to the last channel. The run continues on the
-                    server if you leave this page.
-                  </p>
-                </div>
-
-                <Button
-                  variant="primary"
-                  size="lg"
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  onClick={handleStart}
-                  className="w-full sm:w-auto text-sm font-semibold shrink-0 py-3 px-6 shadow-xs"
-                >
-                  Begin discovery
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-[3px] border border-[#D6D2C9] bg-[#EAE7E0]/50 opacity-70">
-                <div className="space-y-0.5 text-left">
-                  <span className="text-xs font-mono uppercase tracking-wider text-[#76828D]">
-                    Phase 3 · Pipeline Trigger
-                  </span>
-                  <p className="text-xs text-[#56616A]">
-                    Select a target observation above to enable screening execution.
-                  </p>
-                </div>
-
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  className="w-full sm:w-auto text-xs font-medium cursor-not-allowed opacity-40"
-                >
-                  Begin discovery
-                </Button>
-              </div>
+    <>
+      <div className="pb-6">
+        {isComplete ? (
+          <div role="status">
+            <h2 className="text-base font-semibold">
+              {candidates.length > 0
+                ? `${candidates.length} ${candidates.length === 1 ? 'candidate' : 'candidates'} saved for review`
+                : 'No signal exceeded the detection threshold'}
+            </h2>
+            {summary && (
+              <p className="text-ink-secondary">
+                Searched {summary.cells_scanned.toLocaleString('en-US')} samples in{' '}
+                {summary.duration_seconds.toFixed(1)} s and found {summary.hits_found}{' '}
+                {summary.hits_found === 1 ? 'signal' : 'signals'}.
+              </p>
             )}
           </div>
+        ) : (
+          <RunProgress
+            stage={stage}
+            progress={run?.progress_fraction ?? 0}
+            hasFailed={run?.status === 'failed'}
+          />
         )}
-
-        {/* STAGE 4: ANALYSIS PROGRESS */}
-        {(isActive || isComplete || hasFailed) && observation && (
-          <div className="space-y-4">
-            <RunProgress
-              stage={stage}
-              progress={run?.progress_fraction ?? 0}
-              hasFailed={hasFailed}
-            />
-            {isActive && (
-              <div className="flex justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!run}
-                  icon={<X className="h-3 w-3" />}
-                  onClick={() => void analysis.cancel()}
-                >
-                  Cancel run
-                </Button>
-              </div>
-            )}
-            <SignalAnalysisViewport
-              stage={stage}
-              observation={observation}
-              focusRegion={selectedCandidate?.target_region}
-            />
-          </div>
-        )}
-
         {isComplete && run && run.warnings.length > 0 && (
-          <div className="border border-[#C19348]/50 bg-[#FDFBF7] rounded-[3px] p-4 text-xs font-sans space-y-1.5 shadow-xs">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-[#C19348] shrink-0" />
-              <span className="font-semibold text-sm text-[#17202A]">Notes on this run</span>
-            </div>
-            <ul className="space-y-1 text-[#56616A] leading-relaxed">
+          <Notice className="mt-3">
+            <ul className="space-y-1">
               {run.warnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
             </ul>
-          </div>
-        )}
-
-        {/* STAGE 5: RESULTS */}
-        {isComplete && run && (
-          <DiscoveryResults
-            run={run}
-            candidateCount={candidates.length}
-            onReset={analysis.reset}
-            onViewCandidates={() => candidatesRef.current?.scrollIntoView({ behavior: 'smooth' })}
-          />
-        )}
-
-        {isComplete && selectedCandidate && (
-          <div ref={candidatesRef} className="pt-2">
-            <CandidateSummary
-              candidates={candidates}
-              selected={selectedCandidate}
-              onSelect={setSelectedCandidateId}
-            />
-          </div>
+          </Notice>
         )}
       </div>
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <SpectrogramView
+          observationId={observation.id}
+          region={selected?.target_region}
+          driftRateHzPerSec={selected && candidateFacts(selected).driftRateHzPerSec}
+          heightClass="h-[360px] sm:h-[460px]"
+        />
+        <Section title="Candidates" className="border-t-0 pt-0">
+          {selected ? (
+            <CandidateChoice
+              candidates={candidates}
+              selected={selected}
+              onSelect={setCandidateId}
+            />
+          ) : (
+            <p className="text-ink-secondary">
+              {isActive
+                ? 'Candidates appear here when the run ends.'
+                : isComplete
+                  ? 'Try high sensitivity to look for fainter tracks.'
+                  : 'This run saved no candidates.'}
+            </p>
+          )}
+        </Section>
+      </div>
+    </>
+  );
+}
+
+export default function DiscoverPage() {
+  const { observations } = useFreshRecords();
+  const [{ from, id }, setUrl] = useUrlState({ from: 'samples', id: '' });
+  const [config, setConfig] = useState<SearchConfig>({
+    sensitivity: 'standard',
+    rejectTerrestrialRfi: true,
+  });
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const observation = observations?.find((o) => o.id === id);
+  const analysis = useAnalysisRun(observation?.id ?? null);
+  const { run, isActive, error } = analysis;
+  const stage = stageOf(run, isActive);
+  const isRunView = observation && (isActive || stage === 'complete' || run?.status === 'failed');
+  const source = SOURCES.find(({ value }) => value === from)?.value ?? 'samples';
+
+  const start = () => void analysis.start(toRunConfig(config));
+  const choose = (chosen: ObservationRecordResponse) => {
+    analysis.reset();
+    setUrl({ id: chosen.id });
+    // Beside the list on a wide screen, below it on a phone
+    panelRef.current?.scrollIntoView({ block: 'nearest' });
+  };
+
+  return (
+    <PageTransition>
+      <PageHeader
+        title="Discover"
+        description={
+          isRunView
+            ? `Search of ${nameOf(observation)}`
+            : 'Choose an observation. Every channel and time sample is searched for drifting narrowband signals and bursts.'
+        }
+        tags={isRunView && observation.is_synthetic && <SyntheticTag />}
+        actions={
+          isRunView && (
+            <>
+              {isActive ? (
+                <Button icon={<X />} disabled={!run} onClick={() => void analysis.cancel()}>
+                  Cancel the run
+                </Button>
+              ) : (
+                <Button onClick={analysis.reset}>New search</Button>
+              )}
+              {analysis.candidates.length > 0 && (
+                <LinkButton variant="primary" to={`/candidates?q=${observation.id}`}>
+                  Review candidates
+                </LinkButton>
+              )}
+            </>
+          )
+        }
+      />
+
+      {error && (
+        <Notice tone="error" className="mb-4">
+          <p>{error}</p>
+          <p className="mt-2 flex gap-2">
+            <Button size="sm" onClick={start}>
+              Search again
+            </Button>
+            <Button size="sm" variant="ghost" onClick={analysis.reset}>
+              Dismiss
+            </Button>
+          </p>
+        </Notice>
+      )}
+      {run?.status === 'cancelled' && (
+        <Notice tone="info" className="mb-4">
+          The run was cancelled. No candidates were saved from it.
+        </Notice>
+      )}
+
+      {isRunView ? (
+        <RunView key={run?.run_id} observation={observation} analysis={analysis} />
+      ) : (
+        <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0">
+            <Tabs<Source>
+              id="source"
+              label="Where the observation comes from"
+              options={SOURCES}
+              value={source}
+              onChange={(value) => setUrl({ from: value })}
+            />
+            <div
+              id="source-panel"
+              role="tabpanel"
+              aria-label={SOURCES.find(({ value }) => value === source)?.label}
+              className="pt-5"
+            >
+              {source === 'samples' && <SampleList chosenId={observation?.id} onChoose={choose} />}
+              {source === 'archive' && <ArchiveSearch onChoose={choose} />}
+              {source === 'stored' && <StoredList chosenId={observation?.id} onChoose={choose} />}
+              {source === 'upload' && (
+                <div className="max-w-xl">
+                  <p className="mb-4 text-ink-secondary">
+                    Filterbank data as .fil or .h5, or radio .fits. The file is stored unchanged.
+                  </p>
+                  <UploadForm onUploaded={choose} />
+                </div>
+              )}
+            </div>
+          </div>
+          <div
+            ref={panelRef}
+            className="scroll-mt-20 border-t border-border-default pt-5 lg:sticky lg:top-18 lg:self-start lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8"
+          >
+            <SearchPanel
+              observation={observation}
+              config={config}
+              onConfig={setConfig}
+              onStart={start}
+            />
+          </div>
+        </div>
+      )}
     </PageTransition>
   );
 }

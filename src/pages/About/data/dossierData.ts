@@ -5,119 +5,7 @@ import type {
   EvaluationBaseline,
   ImplementationItem,
   ReferenceItem,
-  TableOfContentsEntry,
 } from '../types.ts';
-
-export const TABLE_OF_CONTENTS: TableOfContentsEntry[] = [
-  {
-    id: 'executive-summary',
-    number: '01',
-    title: 'Executive Summary',
-    purpose: 'What AETHON does and why.',
-  },
-  {
-    id: 'implementation-status',
-    number: '02',
-    title: 'Implementation Status Matrix',
-    purpose:
-      'What works, what is experimental and what does not exist yet.',
-  },
-  {
-    id: 'the-problem',
-    number: '03',
-    title: 'The Problem: Open-Set Discovery',
-    purpose: 'Why observational scale and unknown signal morphology break closed-set classifiers.',
-  },
-  {
-    id: 'research-questions',
-    number: '04',
-    title: 'Research Questions & Objectives',
-    purpose:
-      'Primary mathematical question, secondary technical sub-questions, and explicit research milestones.',
-  },
-  {
-    id: 'scientific-basis',
-    number: '05',
-    title: 'Scientific Basis & Observables',
-    purpose:
-      'Dynamic spectra, frequency drift (df/dt), the HI 1420 MHz line, and RFI contamination.',
-  },
-  {
-    id: 'system-architecture',
-    number: '06',
-    title: 'System Architecture',
-    purpose: 'The ten steps from a file to a reviewed candidate.',
-  },
-  {
-    id: 'signal-processing',
-    number: '07',
-    title: 'Signal Processing & Data Formats',
-    purpose: 'Spectrogram construction, FITS, HDF5, SIGPROC, and scientific data provenance.',
-  },
-  {
-    id: 'detectors',
-    number: '08',
-    title: 'Detectors',
-    purpose:
-      'How the three detectors work and what each one is good at.',
-  },
-  {
-    id: 'candidate-scoring',
-    number: '09',
-    title: 'Candidate Scoring & Human Verification',
-    purpose:
-      'How the score is built, the blc1 case and the review states.',
-  },
-  {
-    id: 'evaluation-strategy',
-    number: '10',
-    title: 'Evaluation Strategy & Baselines',
-    purpose:
-      'Benchmark on synthetic signals, with the results of each detector.',
-  },
-  {
-    id: 'limitations',
-    number: '11',
-    title: 'Limitations & Threats to Validity',
-    purpose:
-      'Honest red-team assessment of selection bias, RFI leakage, synthetic domain shifts, and false discoveries.',
-  },
-  {
-    id: 'reproducibility',
-    number: '12',
-    title: 'Reproducibility & Repository Architecture',
-    purpose:
-      'Source tree, commands and fixed random seeds.',
-  },
-  {
-    id: 'workflow',
-    number: '13',
-    title: 'Investigator Workflow & Interface Design',
-    purpose:
-      'The steps from importing a file to exporting a dossier.',
-  },
-  {
-    id: 'roadmap',
-    number: '14',
-    title: 'Research Roadmap',
-    purpose:
-      'What is done and what is still open.',
-  },
-  {
-    id: 'ethics-and-restraint',
-    number: '15',
-    title: 'Scientific Restraint & Ethics',
-    purpose:
-      'What AETHON is NOT, communication ethics, and treating anomalies with epistemological humility.',
-  },
-  {
-    id: 'references',
-    number: '16',
-    title: 'References & Literature Context',
-    purpose:
-      'Formal numbered citations from NASA, NRAO, Breakthrough Listen, and astrophysics publications.',
-  },
-];
 
 export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
   {
@@ -237,7 +125,6 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
 export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   {
     id: 'stage-1',
-    number: '01',
     name: 'Import',
     layer: 'Observational',
     input: 'A .fil, .h5 or .fits file',
@@ -248,7 +135,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-2',
-    number: '02',
     name: 'Read in tiles',
     layer: 'Observational',
     input: 'The stored file',
@@ -259,7 +145,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-3',
-    number: '03',
     name: 'Normalise',
     layer: 'Signal Processing',
     input: 'One tile',
@@ -270,7 +155,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-4',
-    number: '04',
     name: 'Quality flags',
     layer: 'Signal Processing',
     input: 'The samples around a hit',
@@ -281,7 +165,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-5',
-    number: '05',
     name: 'Window features',
     layer: 'Machine Learning',
     input: 'Windows of 16 time steps by 16 channels',
@@ -292,7 +175,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-6',
-    number: '06',
     name: 'Drift integration',
     layer: 'Signal Processing',
     input: 'One normalised tile',
@@ -303,7 +185,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-7',
-    number: '07',
     name: 'Join and measure',
     layer: 'Signal Processing',
     input: 'Hits from all tiles',
@@ -314,7 +195,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-8',
-    number: '08',
     name: 'Interference checks',
     layer: 'Scientific Interface',
     input: 'Measured signals and, if available, ON and OFF pointings',
@@ -325,7 +205,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-9',
-    number: '09',
     name: 'Score',
     layer: 'Scientific Interface',
     input: 'All evidence for a candidate',
@@ -336,7 +215,6 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
   },
   {
     id: 'stage-10',
-    number: '10',
     name: 'Human review',
     layer: 'Scientific Interface',
     input: 'A ranked candidate with its spectrogram and evidence',
@@ -349,42 +227,36 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
 
 export const CANDIDATE_LIFECYCLE_STAGES: CandidateLifecycleStage[] = [
   {
-    step: '01',
     title: 'Detected',
     description: 'A scan finds a signal and stores it with its measurements.',
     criteria: 'Among the 25 strongest hits of the run.',
     outcome: 'Unreviewed',
   },
   {
-    step: '02',
     title: 'Opened for review',
     description: 'A reviewer starts to inspect the evidence.',
     criteria: 'A reviewer name and a reason are recorded with every step.',
     outcome: 'Under review',
   },
   {
-    step: '03',
     title: 'More data needed',
     description: 'The evidence is not enough to decide, for example without OFF pointings.',
     criteria: 'The reviewer chooses this.',
     outcome: 'Needs more data',
   },
   {
-    step: '04',
     title: 'Explained',
     description: 'The signal matches a known kind of interference.',
     criteria: 'The reviewer chooses this. Rules can lower the score but cannot set the status.',
     outcome: 'Likely interference',
   },
   {
-    step: '05',
     title: 'Kept for study',
     description: 'The signal passed the checks so far and has no explanation yet.',
     criteria: 'The reviewer chooses this. It is not a claim about the origin.',
     outcome: 'Interesting',
   },
   {
-    step: '06',
     title: 'Closed',
     description: 'The candidate needs no further work.',
     criteria: 'The reviewer chooses this. The record and its history stay.',
@@ -427,36 +299,42 @@ export const DATA_FORMAT_SPECS: DataFormatSpec[] = [
   },
 ];
 
+/** 17 injected signals and 10 noise-only files, from backend/scripts/run_benchmark_evaluation.py. */
 export const EVALUATION_BASELINES: EvaluationBaseline[] = [
   {
     name: 'Robust z-score baseline',
     type: 'Statistics',
     mechanism: 'Compares 11 features of each window with the median window.',
-    roleInEvaluation: 'Found 17 of 17 signals; flagged something in 2 of 10 noise-only files.',
+    found: 17,
+    falseFiles: 2,
   },
   {
     name: 'Isolation Forest',
     type: 'Machine learning',
     mechanism: 'Isolates unusual windows with 100 random trees.',
-    roleInEvaluation: 'Found 14 of 17 signals; flagged something in 3 of 10 noise-only files.',
+    found: 14,
+    falseFiles: 3,
   },
   {
     name: 'Drift integration',
     type: 'Signal processing',
     mechanism: 'Sums power along straight drift paths.',
-    roleInEvaluation: 'Found 17 of 17 signals; flagged nothing in 10 noise-only files.',
+    found: 17,
+    falseFiles: 0,
   },
   {
     name: 'All three together',
     type: 'Default',
     mechanism: 'A hit from any of the three counts.',
-    roleInEvaluation: 'Found 17 of 17 signals; flagged something in 3 of 10 noise-only files.',
+    found: 17,
+    falseFiles: 3,
   },
   {
     name: 'Autoencoder',
-    type: 'Neural network',
+    type: 'Neural network, off by default',
     mechanism: 'Flags windows that the network reconstructs badly.',
-    roleInEvaluation: 'Found 0 of 17 signals, so it is off by default.',
+    found: 0,
+    falseFiles: null,
   },
 ];
 

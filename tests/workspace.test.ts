@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
+import { sortRows } from '../src/lib/sort.ts';
+import { flattenBand, profiles } from '../src/lib/spectrogram.ts';
+import { candidatesCsv } from '../src/pages/Candidates/csv.ts';
+import type { Candidate } from '../src/types/schemas.ts';
+
+const near = (actual: number, expected: number, tolerance: number) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not near ${expected}`);
+
+test('The sky map puts 12 h in the middle and larger right ascension to the left', () => {
+  assert.deepEqual(projectSky(180, 0), { x: 0, y: -0 });
+  assert.ok(projectSky(200, 0).x < 0 && projectSky(160, 0).x > 0);
+  near(projectSky(0, 0).x, 1, 1e-9);
+  near(projectSky(180, 90).y, -0.5, 1e-9);
+  near(projectSky(40, -90).y, 0.5, 1e-9);
+});
+
+test('The Milky Way line passes through the known galactic centre and pole', () => {
+  const centre = galacticToEquatorial(0, 0);
+  near(centre.ra, 266.405, 0.01);
+  near(centre.dec, -28.936, 0.01);
+  near(galacticToEquatorial(0, 90).dec, 27.128, 0.01);
+  assert.equal(formatRa(359.99), '0 h 00 min');
+  assert.equal(formatDec(-28.936), '−28.9°');
+});
+
+test('Rows without a value sort last in both directions', () => {
+  const rows = [{ v: 2 }, { v: null }, { v: 1 }];
+  const columns = [{ key: 'v', sortValue: (row: { v: number | null }) => row.v }];
+  const order = (isDescending: boolean) =>
+    sortRows(rows, columns, { key: 'v', isDescending }).map((row) => row.v);
+  assert.deepEqual(order(false), [1, 2, null]);
+  assert.deepEqual(order(true), [2, 1, null]);
+  assert.deepEqual(rows[0], { v: 2 }, 'the list that was passed in stays as it is');
+});
+
+test('Flattening removes the band slope, keeps a steady line and leaves gaps empty', () => {
+  const channels = 64;
+  const values = Array.from({ length: 5 }, () =>
+    Array.from({ length: channels }, (_, f): number | null => f * 0.1 + (f === 32 ? 10 : 0))
+  );
+  values[2][7] = null;
+  const flat = flattenBand(values);
+  near(flat[0][32] as number, 10, 0.2);
+  near(flat[0][20] as number, 0, 0.2);
+  assert.equal(flat[2][7], null);
+  assert.equal(values[0][32], 13.2, 'the loaded data stay unchanged');
+});
+
+test('Side profiles average the visible cells and skip missing ones', () => {
+  const view = { t0: 1, f0: 0, times: 2, channels: 2 };
+  assert.deepEqual(
+    profiles(
+      [
+        [9, 9],
+        [1, null],
+        [3, null],
+      ],
+      view
+    ),
+    { spectrum: [2, null], series: [1, 3] }
+  );
+});
+
+test('The CSV export leaves missing values empty and defuses formulas', () => {
+  const candidate = {
+    candidate_id: 'CAND-1',
+    source_observation_ids: ['OBS-1'],
+    target_region: { time_start: 0, time_stop: 4, freq_start: 0, freq_stop: 8 },
+    evidence_items: [],
+    physical_coordinates: {},
+    status: 'unreviewed',
+    is_synthetic: false,
+    current_assessment: null,
+  } as unknown as Candidate;
+  const [head, line] = candidatesCsv([candidate], () => '=1+1,"x"').split('\r\n');
+  const cells = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+  assert.equal(cells.length, head.split(',').length);
+  assert.equal(cells[1], `"'=1+1,""x"""`);
+  assert.equal(cells[head.split(',').indexOf('snr_sigma')], '');
+  assert.equal(
+    candidatesCsv([], () => null),
+    ''
+  );
+});

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AnalysisRun, Candidate, RunConfigRequest } from '@/types/schemas.ts';
 import { api } from './api.ts';
+import { refreshRecords, refreshRuns } from './records.ts';
 import { followRun, isRunActive } from './runs.ts';
 
 export interface AnalysisRunState {
@@ -43,6 +44,7 @@ export function useAnalysisRun(observationId: string | null, showLast = false): 
         poll.signal
       );
       if (poll.signal.aborted) return;
+      if (isRunActive(run)) void Promise.all([refreshRuns(), refreshRecords()]);
       const candidates = await Promise.all(
         finished.candidate_ids.map((id) => api.getCandidate(id))
       );
@@ -98,6 +100,7 @@ export function useAnalysisRun(observationId: string | null, showLast = false): 
       setState(EMPTY);
       try {
         const run = await api.startRun(observationId, config);
+        void refreshRuns();
         if (!request.signal.aborted) void follow(run);
       } catch (error) {
         if (!request.signal.aborted) setState({ ...EMPTY, error: messageOf(error) });

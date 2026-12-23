@@ -1,737 +1,295 @@
-import { useState } from 'react';
-import { PageTransition } from '@/components/ui/motion.tsx';
-import { ModelHeader } from './components/ModelHeader.tsx';
-import { FalsePositiveReality } from './components/FalsePositiveReality.tsx';
-import { ModelCta } from './components/ModelCta.tsx';
-import {
-  Layers,
-  Cpu,
-  Binary,
-  Activity,
-  AlertTriangle,
-  Info,
-  CheckCircle2,
-  Sliders,
-  ChevronDown,
-  ChevronRight,
-  Database,
-  ShieldCheck,
-  FileCode2,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
 
-interface ClassSpec {
-  index: number;
-  name: string;
-  label: string;
-  description: string;
-  morphology: string;
-  testSupport: number;
-  testCorrect: number;
-  precision: number;
-  recall: number;
-  f1: number;
+import { FactList } from '@/components/FactList.tsx';
+import { PageHeader } from '@/components/PageHeader.tsx';
+import { Flow, Reader, State, type ReaderSection } from '@/components/Reader.tsx';
+import { LinkButton } from '@/components/ui/Button.tsx';
+import { PageTransition } from '@/components/ui/motion.tsx';
+import { api, isDemoMode } from '@/lib/api.ts';
+import type { HealthStatus } from '@/types/schemas.ts';
+
+import { CONFUSION_MATRIX, FALSE_POSITIVE_SOURCES, MORPHOLOGY_CLASSES } from './data/modelData.ts';
+
+const SUM = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** Precision, recall and F1 of one class, from the counts themselves. */
+function classScores(index: number) {
+  const correct = CONFUSION_MATRIX[index][index];
+  const support = SUM(CONFUSION_MATRIX[index]);
+  const precision = correct / SUM(CONFUSION_MATRIX.map((row) => row[index]));
+  const recall = correct / support;
+  return {
+    correct,
+    support,
+    precision,
+    recall,
+    f1: (2 * precision * recall) / (precision + recall),
+  };
 }
 
-const MORPHOLOGY_CLASSES: ClassSpec[] = [
-  {
-    index: 0,
-    name: 'noise',
-    label: 'Noise',
-    description: 'Astrophysical thermal background noise floor with Gaussian statistics.',
-    morphology: 'Zero continuous carrier; stochastic Rayleigh-distributed power spectral density.',
-    testSupport: 15,
-    testCorrect: 15,
-    precision: 1.0,
-    recall: 1.0,
-    f1: 1.0,
-  },
-  {
-    index: 1,
-    name: 'stationary_tone',
-    label: 'Stationary tone',
-    description: 'Continuous unmodulated narrowband emission without frequency drift.',
-    morphology: 'Persistent spectral peak constrained to a single frequency bin (df/dt ≈ 0 Hz/s).',
-    testSupport: 15,
-    testCorrect: 15,
-    precision: 1.0,
-    recall: 1.0,
-    f1: 1.0,
-  },
-  {
-    index: 2,
-    name: 'drifting_tone',
-    label: 'Drifting tone',
-    description: 'Narrowband tone drifting linearly in frequency across observation time.',
-    morphology: 'Linear spectrotemporal slope modeling topocentric planetary orbital acceleration.',
-    testSupport: 15,
-    testCorrect: 15,
-    precision: 1.0,
-    recall: 1.0,
-    f1: 1.0,
-  },
-  {
-    index: 3,
-    name: 'burst',
-    label: 'Burst',
-    description: 'Transient pulse localized tightly in both time and frequency axes.',
-    morphology: 'Brief Gaussian envelope transient modeling impulsive non-repeating events.',
-    testSupport: 15,
-    testCorrect: 15,
-    precision: 1.0,
-    recall: 1.0,
-    f1: 1.0,
-  },
-  {
-    index: 4,
-    name: 'broadband',
-    label: 'Broadband emission',
-    description: 'Wide-band emission spanning multiple adjacent spectral channels.',
-    morphology: 'Broad frequency dispersion profile modeling continuum emissions.',
-    testSupport: 15,
-    testCorrect: 15,
-    precision: 1.0,
-    recall: 1.0,
-    f1: 1.0,
-  },
-];
+function ServerState() {
+  const [health, setHealth] = useState<HealthStatus | 'offline' | null>(null);
+  useEffect(() => {
+    let isMounted = true;
+    api
+      .getHealth()
+      .then((result) => isMounted && setHealth(result))
+      .catch(() => isMounted && setHealth('offline'));
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+  if (isDemoMode()) return <>local demonstration mode</>;
+  if (!health) return <>checking the connection</>;
+  return health === 'offline' ? <>not reachable</> : <>online, version {health.version}</>;
+}
 
-// 5x5 confusion matrix from the verified training report (15 test samples per class)
-const CONFUSION_MATRIX: number[][] = [
-  [15, 0, 0, 0, 0],
-  [0, 15, 0, 0, 0],
-  [0, 0, 15, 0, 0],
-  [0, 0, 0, 15, 0],
-  [0, 0, 0, 0, 15],
-];
-
-export default function ModelPage() {
-  const [showArchitectureDetails, setShowArchitectureDetails] = useState(false);
-  const [showConfusionMatrix, setShowConfusionMatrix] = useState(false);
-
-  return (
-    <PageTransition className="space-y-8 max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-12 select-none font-sans">
-      {/* 1. Header with Philosophy, Live Telemetry, & Core Intelligence Question */}
-      <section aria-label="Core Philosophy and Intelligence Question">
-        <ModelHeader />
-      </section>
-
-      {/* 2. Operational Pipeline Distinction: Production vs. Experimental CNN */}
-      <section
-        aria-label="Pipeline Architecture and Operational Scope"
-        className="border-t border-[#D6D2C9] pt-6 space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D6D2C9] pb-2.5">
+const SECTIONS: ReaderSection[] = [
+  {
+    id: 'approach',
+    label: 'Approach',
+    title: 'How do we detect something we do not know the shape of?',
+    body: (
+      <>
+        <p>
+          A standard classifier asks <strong>“What is this?”</strong> and attempts to force
+          uncataloged phenomena into predefined taxonomy. AETHON operates under a different
+          assumption: <strong>“What here differs from the rest of the data?”</strong> It measures
+          what is usual within an observation and picks out the parts that are not.
+        </p>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Its question</th>
+                <th>What that means</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Standard classification</th>
+                <td>“What is this?”</td>
+                <td>
+                  Constrained to pre-defined classes, existing catalogs, and historical training
+                  labels. Blind to novel morphology.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Anomaly isolation</th>
+                <td>“Does this belong?”</td>
+                <td>Compares each part of an observation with the rest of the same observation.</td>
+              </tr>
+              <tr>
+                <th scope="row">Human review</th>
+                <td>“What could explain it?”</td>
+                <td>
+                  Rules and ON/OFF pointings sort out likely interference. A person decides about
+                  the rest.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Detectors in use</h3>
+        <Flow
+          label="Detectors in use"
+          steps={[
+            ['Baseline statistics', 'Robust z-score over 11 features per window'],
+            ['Isolation Forest', '100 trees over the same 11 features'],
+            ['Drift integration', 'Sums power along straight drift paths'],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: 'scope',
+    label: 'What runs and what does not',
+    lead: 'The detectors analyse observations. The neural network is an experiment.',
+    body: (
+      <>
+        <div className="pair">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-[#17202A]">What runs and what does not</h2>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D]">
-                Pipeline Roles
-              </span>
-            </div>
-            <p className="text-xs text-[#56616A] mt-0.5">
-              The detectors on the left analyse observations. The neural network on the right is an
-              experiment.
+            <h3>
+              Detection pipeline: <State kind="done">in use</State>
+            </h3>
+            <p>
+              Runs on the server for every analysis. Three detectors search the whole file for power
+              that differs from the rest, without a list of known signals.
             </p>
+            <FactList
+              rows={[
+                [
+                  'Statistical baseline',
+                  'Robust z-score over 11 features per window, flagged at 2.3',
+                ],
+                ['Isolation Forest', '100 trees over the same 11 features'],
+                [
+                  'Drift integration',
+                  'Power summed along straight drift paths, then a drift rate with its uncertainty',
+                ],
+                ['Called', 'During observation analysis and candidate triage'],
+                ['Server', <ServerState key="server" />],
+              ]}
+            />
           </div>
-        </div>
-
-        {/* Dual-Track Comparison Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#D6D2C9] border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden shadow-xs">
-          {/* Track 1: Production Detection Pipeline */}
-          <div className="p-4 space-y-3.5 flex flex-col justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Cpu className="h-4 w-4 text-[#3D7D54]" />
-                  <span className="text-xs font-semibold text-[#17202A]">
-                    Production Detection Pipeline
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-[#3D7D54]/10 border border-[#3D7D54]/30 text-[#2B573A] text-[10px] font-mono uppercase tracking-wider font-semibold">
-                  <CheckCircle2 className="h-3 w-3" />
-                  In use
-                </span>
-              </div>
-
-              <p className="text-xs text-[#56616A] leading-relaxed">
-                Runs on the server for every analysis. Three detectors search the whole file for
-                power that differs from the rest, without a list of known signals.
-              </p>
-
-              <div className="space-y-1.5 pt-1 text-xs">
-                <div className="border-l-2 border-[#376A9B] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Statistical Baseline:
-                  </span>{' '}
-                  <span className="text-[#56616A]">
-                    Robust z-score over 11 features per window, flagged at 2.3
-                  </span>
-                </div>
-                <div className="border-l-2 border-[#376A9B] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Isolation Forest:
-                  </span>{' '}
-                  <span className="text-[#56616A]">100 trees over the same 11 features</span>
-                </div>
-                <div className="border-l-2 border-[#3D7D54] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Drift integration:
-                  </span>{' '}
-                  <span className="text-[#56616A]">
-                    Power summed along straight drift paths, then a drift rate with its uncertainty
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-[#D6D2C9] pt-2 text-[11px] font-mono text-[#56616A]">
-              <span className="text-[#17202A] font-semibold">Live API Route:</span> Invoked during
-              observation analysis and candidate triage
-            </div>
-          </div>
-
-          {/* Track 2: Experimental Spectrogram CNN */}
-          <div className="p-4 space-y-3.5 flex flex-col justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-[#376A9B]" />
-                  <span className="text-xs font-semibold text-[#17202A]">
-                    Experimental Spectrogram CNN
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-[#376A9B]/10 border border-[#376A9B]/30 text-[#2B5278] text-[10px] font-mono uppercase tracking-wider font-semibold">
-                  <ShieldCheck className="h-3 w-3" />
-                  Offline Prototype
-                </span>
-              </div>
-
-              <p className="text-xs text-[#56616A] leading-relaxed">
-                A lightweight 2D convolutional neural network developed and verified offline for
-                morphological categorization of pre-sliced time-frequency spectrogram tiles.
-                Designed for controlled morphology research.
-              </p>
-
-              <div className="space-y-1.5 pt-1 text-xs">
-                <div className="border-l-2 border-[#376A9B] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Architecture:
-                  </span>{' '}
-                  <span className="text-[#56616A]">
-                    3-stage Conv2D + BatchNorm + AdaptiveAvgPool + MLP Head (47,285 params)
-                  </span>
-                </div>
-                <div className="border-l-2 border-[#376A9B] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Input Specification:
-                  </span>{' '}
-                  <span className="text-[#56616A]">
-                    32 × 32 normalized time-frequency spectrogram patches
-                  </span>
-                </div>
-                <div className="border-l-2 border-[#C19348] pl-2.5">
-                  <span className="text-[#17202A] font-semibold font-mono text-[11px]">
-                    Inference Status:
-                  </span>{' '}
-                  <span className="text-[#8C621E] font-medium">
-                    Not connected to live FastAPI inference (strictly offline)
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-[#D6D2C9] pt-2 text-[11px] font-mono text-[#56616A]">
-              <span className="text-[#17202A] font-semibold">Deployment Boundary:</span> Research
-              model; uploading an observation does not invoke the CNN
-            </div>
-          </div>
-        </div>
-
-        {/* Conceptual Supersession Notice Banner */}
-        <div className="border-l-2 border-[#376A9B] pl-3 py-2 text-xs text-[#56616A] leading-relaxed flex items-start gap-2.5 bg-[#FAF8F5] p-3 rounded-r-[2px] border-y border-r border-[#D6D2C9]">
-          <Info className="h-4 w-4 text-[#376A9B] shrink-0 mt-0.5" />
-          <span>
-            <strong className="text-[#17202A] font-semibold font-mono text-[11px] uppercase tracking-wider block mb-0.5">
-              The CNN does not find candidates
-            </strong>
-            The sections below describe an experiment on synthetic images. To find candidates,
-            AETHON uses only the statistical baseline, the Isolation Forest and drift integration.
-          </span>
-        </div>
-      </section>
-
-      {/* 3. The Implemented Model Architecture */}
-      <section
-        aria-label="Implemented CNN Architecture"
-        className="border-t border-[#D6D2C9] pt-6 space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D6D2C9] pb-2.5">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-[#17202A]">
-                Implemented Model Architecture: SpectrogramCNN
-              </h2>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D]">
-                PyTorch 2.14 / CPU
-              </span>
-            </div>
-            <p className="text-xs text-[#56616A] mt-0.5">
-              Lightweight 2D convolutional neural network for synthetic spectrogram tile morphology
-              classification
+            <h3>
+              Spectrogram CNN: <State kind="partial">offline prototype</State>
+            </h3>
+            <p>
+              A lightweight 2D convolutional neural network developed and verified offline for
+              morphological categorization of pre-sliced time-frequency spectrogram tiles. Designed
+              for controlled morphology research.
             </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="px-2 py-0.5 rounded-[2px] bg-[#EAE7E0] text-[#17202A] border border-[#D6D2C9] font-semibold">
-              47,285 Trainable Parameters
-            </span>
-          </div>
-        </div>
-
-        {/* High-Level Architecture Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden text-center">
-          <div className="p-3.5 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Input Tile
-            </span>
-            <span className="text-base sm:text-lg font-mono font-semibold text-[#17202A] block">
-              32 × 32
-            </span>
-            <span className="text-[11px] text-[#56616A] block font-mono">Time × Frequency</span>
-          </div>
-          <div className="p-3.5 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Parameters
-            </span>
-            <span className="text-base sm:text-lg font-mono font-semibold text-[#376A9B] block">
-              47,285
-            </span>
-            <span className="text-[11px] text-[#56616A] block font-mono">100% Trainable</span>
-          </div>
-          <div className="p-3.5 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Conv Stages
-            </span>
-            <span className="text-base sm:text-lg font-mono font-semibold text-[#17202A] block">
-              3 Stages
-            </span>
-            <span className="text-[11px] text-[#56616A] block font-mono">BatchNorm + Pool</span>
-          </div>
-          <div className="p-3.5 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Target Classes
-            </span>
-            <span className="text-base sm:text-lg font-mono font-semibold text-[#17202A] block">
-              5 Classes
-            </span>
-            <span className="text-[11px] text-[#56616A] block font-mono">Morphology Types</span>
+            <FactList
+              rows={[
+                [
+                  'Architecture',
+                  '3-stage Conv2D, BatchNorm, AdaptiveAvgPool and MLP head (47,285 parameters)',
+                ],
+                ['Input', '32 × 32 normalized time-frequency spectrogram patches'],
+                ['Inference', 'Not connected to live FastAPI inference (strictly offline)'],
+                ['Boundary', 'Research model; uploading an observation does not invoke the CNN'],
+              ]}
+            />
           </div>
         </div>
-
-        {/* Architecture Technical Breakdown Accordion */}
-        <div className="border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowArchitectureDetails(!showArchitectureDetails)}
-            aria-expanded={showArchitectureDetails}
-            aria-controls="cnn-architecture-details"
-            className="w-full flex items-center justify-between p-3.5 text-left text-xs font-mono text-[#17202A] hover:bg-[#F4F1EA] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Binary className="h-4 w-4 text-[#376A9B]" />
-              <span className="font-semibold">LAYER-BY-LAYER STRUCTURAL SPECIFICATIONS</span>
-            </div>
-            <div className="flex items-center gap-1 text-[11px] text-[#56616A]">
-              <span>{showArchitectureDetails ? 'COLLAPSE DETAILS' : 'EXPAND SPECIFICATIONS'}</span>
-              {showArchitectureDetails ? (
-                <ChevronDown className="h-3.5 w-3.5 text-[#376A9B]" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-[#76828D]" />
-              )}
-            </div>
-          </button>
-
-          {showArchitectureDetails && (
-            <div
-              id="cnn-architecture-details"
-              className="border-t border-[#D6D2C9] divide-y divide-[#D6D2C9] text-xs bg-[#FAF8F5]"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] p-3 gap-2 sm:gap-3 bg-[#EAE7E0]/50 font-mono text-[11px]">
-                <div>
-                  <span className="text-[#76828D] block uppercase">Feature Extractor:</span>
-                  <span className="text-[#17202A] font-semibold">3-Stage Conv2D + BatchNorm</span>
-                </div>
-                <div>
-                  <span className="text-[#76828D] block uppercase">Pooling Strategy:</span>
-                  <span className="text-[#17202A] font-semibold">
-                    MaxPool(2×2) + AdaptiveAvgPool(4×4)
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[#76828D] block uppercase">Dense Classification Head:</span>
-                  <span className="text-[#17202A] font-semibold">
-                    Linear(512→64) → ReLU → Linear(64→5)
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[#76828D] block uppercase">Regularization:</span>
-                  <span className="text-[#17202A] font-semibold">
-                    Dropout(p=0.2) + Weight Decay (1e-4)
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 space-y-2">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block font-semibold">
-                  Forward Pass Stage Sequence
-                </span>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-xs font-mono">
-                  <div className="border border-[#D6D2C9] bg-white p-2.5 rounded-[2px] space-y-1">
-                    <span className="text-[#376A9B] font-semibold block">Stage 1 · Conv2D</span>
-                    <span className="text-[#56616A] text-[11px] block">Conv(1→16, 3×3, pad 1)</span>
-                    <span className="text-[#56616A] text-[11px] block">BatchNorm2d + ReLU</span>
-                    <span className="text-[#17202A] text-[11px] block">
-                      MaxPool(2×2) → (16, 16, 16)
-                    </span>
-                  </div>
-                  <div className="border border-[#D6D2C9] bg-white p-2.5 rounded-[2px] space-y-1">
-                    <span className="text-[#376A9B] font-semibold block">Stage 2 · Conv2D</span>
-                    <span className="text-[#56616A] text-[11px] block">
-                      Conv(16→32, 3×3, pad 1)
-                    </span>
-                    <span className="text-[#56616A] text-[11px] block">BatchNorm2d + ReLU</span>
-                    <span className="text-[#17202A] text-[11px] block">
-                      MaxPool(2×2) → (32, 8, 8)
-                    </span>
-                  </div>
-                  <div className="border border-[#D6D2C9] bg-white p-2.5 rounded-[2px] space-y-1">
-                    <span className="text-[#376A9B] font-semibold block">Stage 3 · Refinement</span>
-                    <span className="text-[#56616A] text-[11px] block">
-                      Conv(32→32, 3×3, pad 1)
-                    </span>
-                    <span className="text-[#56616A] text-[11px] block">BatchNorm2d + ReLU</span>
-                    <span className="text-[#17202A] text-[11px] block">
-                      AdaptiveAvgPool(4,4) → (32, 4, 4)
-                    </span>
-                  </div>
-                  <div className="border border-[#D6D2C9] bg-white p-2.5 rounded-[2px] space-y-1">
-                    <span className="text-[#3D7D54] font-semibold block">Stage 4 · Head</span>
-                    <span className="text-[#56616A] text-[11px] block">
-                      Flatten (512) + Dropout(0.2)
-                    </span>
-                    <span className="text-[#56616A] text-[11px] block">Linear(512→64) + ReLU</span>
-                    <span className="text-[#17202A] text-[11px] block">
-                      Linear(64→5) → Class Logits
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+        <div className="aside">
+          <p>
+            <strong>The CNN does not find candidates.</strong> Its two sections describe an
+            experiment on synthetic images. To find candidates, AETHON uses only the statistical
+            baseline, the Isolation Forest and drift integration.
+          </p>
         </div>
-
-        {/* 5 Morphology Output Classes (Actual Canonical Order) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#17202A]">
-              Synthetic Signal Morphology Target Classes
-            </span>
-            <span className="text-[11px] font-mono text-[#76828D]">
-              5 Canonical Classes (Indexed 0 to 4)
-            </span>
-          </div>
-
-          <div className="divide-y divide-[#D6D2C9] border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden">
-            {MORPHOLOGY_CLASSES.map((cls) => (
-              <div
-                key={cls.name}
-                className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-              >
-                <div className="space-y-0.5 max-w-xl">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#376A9B] px-1.5 py-0.2 rounded-[2px] bg-[#376A9B]/10">
-                      Class 0{cls.index + 1}
-                    </span>
-                    <h3 className="text-xs font-semibold text-[#17202A]">{cls.label}</h3>
-                    <span className="font-mono text-[11px] text-[#76828D]">({cls.name})</span>
-                  </div>
-                  <p className="text-xs text-[#56616A] leading-relaxed">{cls.description}</p>
-                </div>
-                <div className="sm:text-right shrink-0">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#76828D] block">
-                    Morphological Signature
-                  </span>
-                  <span className="text-xs font-mono text-[#17202A]">{cls.morphology}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Morphology Disclaimer */}
-          <div className="p-3 rounded-[2px] border border-[#D6D2C9] bg-[#FAF8F5] text-xs text-[#56616A] leading-relaxed flex items-start gap-2">
-            <AlertTriangle className="h-3.5 w-3.5 text-[#C19348] shrink-0 mt-0.5" />
-            <span>
-              <strong className="text-[#17202A] font-semibold font-mono text-[11px] uppercase tracking-wider">
-                Scientific Morphology Scope:
-              </strong>{' '}
-              These output classes represent simplified synthetic signal morphology categories
-              generated for controlled machine learning experimentation. They are not physical
-              source-identification labels (such as pulsars, masers, or planetary transmitters) and
-              do not constitute proof of extraterrestrial technological origin.
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Actual Experimental Evaluation & Synthetic Benchmark Results */}
-      <section
-        aria-label="Actual Experimental Evaluation"
-        className="border-t border-[#D6D2C9] pt-6 space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D6D2C9] pb-2.5">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-[#17202A]">
-                Experimental Evaluation: Synthetic Benchmark
-              </h2>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#3D7D54] font-semibold">
-                Verified Run
-              </span>
-            </div>
-            <p className="text-xs text-[#56616A] mt-0.5">
-              Empirical evaluation results measured on an independently split controlled synthetic
-              spectrogram dataset
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-[#76828D]">Seed: 42</span>
-            <span className="text-[#D6D2C9]">·</span>
-            <span className="text-[#76828D]">Adam (lr=1e-3)</span>
-          </div>
-        </div>
-
-        {/* Primary Evaluation Metrics Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden text-center shadow-xs">
-          <div className="p-4 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Test Accuracy
-            </span>
-            <span className="text-2xl font-mono font-semibold text-[#3D7D54] block">100%</span>
-            <span className="text-xs text-[#56616A] block font-mono">
-              75 / 75 correctly classified
-            </span>
-          </div>
-          <div className="p-4 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Test Macro-F1
-            </span>
-            <span className="text-2xl font-mono font-semibold text-[#17202A] block">1.000</span>
-            <span className="text-xs text-[#56616A] block font-mono">
-              Balanced across 5 classes
-            </span>
-          </div>
-          <div className="p-4 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Test Loss
-            </span>
-            <span className="text-2xl font-mono font-semibold text-[#17202A] block">0.0046</span>
-            <span className="text-xs text-[#56616A] block font-mono">Cross-entropy loss</span>
-          </div>
-          <div className="p-4 space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#76828D] block">
-              Test Support
-            </span>
-            <span className="text-2xl font-mono font-semibold text-[#376A9B] block">
-              15 / class
-            </span>
-            <span className="text-xs text-[#56616A] block font-mono">75 total held-out tiles</span>
-          </div>
-        </div>
-
-        {/* Dataset Partitioning Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D6D2C9] border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] p-3 text-xs font-mono">
-          <div className="p-2 space-y-0.5">
-            <span className="text-[11px] text-[#76828D] uppercase tracking-wider block">
-              Training Split
-            </span>
-            <span className="text-[#17202A] font-semibold text-sm">350 examples</span>
-            <span className="text-[#56616A] text-[11px] block">
-              70 examples per class (balanced)
-            </span>
-          </div>
-          <div className="p-2 space-y-0.5 sm:pl-4">
-            <span className="text-[11px] text-[#76828D] uppercase tracking-wider block">
-              Validation Split
-            </span>
-            <span className="text-[#17202A] font-semibold text-sm">75 examples</span>
-            <span className="text-[#56616A] text-[11px] block">
-              15 examples per class (early stopping)
-            </span>
-          </div>
-          <div className="p-2 space-y-0.5 sm:pl-4">
-            <span className="text-[11px] text-[#76828D] uppercase tracking-wider block">
-              Held-Out Test Split
-            </span>
-            <span className="text-[#376A9B] font-semibold text-sm">75 examples</span>
-            <span className="text-[#56616A] text-[11px] block">
-              15 examples per class (unseen during tuning)
-            </span>
-          </div>
-        </div>
-
-        {/* Per-Class Evaluation Table */}
-        <div className="border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden">
-          <div className="p-3 border-b border-[#D6D2C9] bg-[#EAE7E0]/60 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-[#376A9B]" />
-              <span className="text-xs font-semibold text-[#17202A] font-mono uppercase tracking-wider">
-                Held-Out Test Set Performance Breakdown
-              </span>
-            </div>
-            <span className="text-[11px] font-mono text-[#56616A]">
-              Batch Size: 32 · Epochs Trained: 29
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[#D6D2C9] bg-[#FAF8F5] text-[11px] text-[#76828D] uppercase tracking-wider">
-                  <th scope="col" className="p-3">
-                    Class
-                  </th>
-                  <th scope="col" className="p-3">
-                    Family Name
-                  </th>
-                  <th scope="col" className="p-3 text-right">
-                    Precision
-                  </th>
-                  <th scope="col" className="p-3 text-right">
-                    Recall
-                  </th>
-                  <th scope="col" className="p-3 text-right">
-                    F1-Score
-                  </th>
-                  <th scope="col" className="p-3 text-right">
-                    Test Support
-                  </th>
-                  <th scope="col" className="p-3 text-right">
-                    Correct
-                  </th>
+      </>
+    ),
+  },
+  {
+    id: 'cnn',
+    label: 'The experimental CNN',
+    title: 'Implemented model architecture: SpectrogramCNN',
+    lead: 'Lightweight 2D convolutional neural network for synthetic spectrogram tile morphology classification. PyTorch 2.14 on the CPU.',
+    body: (
+      <>
+        <FactList
+          rows={[
+            ['Input tile', '32 × 32, time × frequency'],
+            ['Parameters', '47,285, all trainable'],
+            ['Convolution stages', '3, with BatchNorm and pooling'],
+            ['Target classes', '5 morphology types'],
+            ['Pooling', 'MaxPool(2×2) and AdaptiveAvgPool(4×4)'],
+            ['Regularization', 'Dropout (p = 0.2) and weight decay (1e-4)'],
+          ]}
+        />
+        <h3>Layer by layer</h3>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Stage</th>
+                <th>Layer</th>
+                <th>Then</th>
+                <th>Output</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                [
+                  'Convolution',
+                  'Conv(1→16, 3×3, pad 1)',
+                  'BatchNorm2d, ReLU, MaxPool(2×2)',
+                  '(16, 16, 16)',
+                ],
+                [
+                  'Convolution',
+                  'Conv(16→32, 3×3, pad 1)',
+                  'BatchNorm2d, ReLU, MaxPool(2×2)',
+                  '(32, 8, 8)',
+                ],
+                [
+                  'Refinement',
+                  'Conv(32→32, 3×3, pad 1)',
+                  'BatchNorm2d, ReLU, AdaptiveAvgPool(4, 4)',
+                  '(32, 4, 4)',
+                ],
+                [
+                  'Classification head',
+                  'Flatten (512), Dropout(0.2), Linear(512→64)',
+                  'ReLU, Linear(64→5)',
+                  'Class logits',
+                ],
+              ].map(([stage, layer, then, output]) => (
+                <tr key={layer}>
+                  <th scope="row">{stage}</th>
+                  <td>
+                    <code>{layer}</code>
+                  </td>
+                  <td>
+                    <code>{then}</code>
+                  </td>
+                  <td>
+                    <code>{output}</code>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#D6D2C9] text-[#17202A]">
-                {MORPHOLOGY_CLASSES.map((cls) => (
-                  <tr key={cls.name} className="hover:bg-[#F4F1EA]/60 transition-colors">
-                    <td className="p-3 font-semibold text-[#376A9B]">0{cls.index + 1}</td>
-                    <td className="p-3 font-sans font-medium text-[#17202A]">{cls.label}</td>
-                    <td className="p-3 text-right">{cls.precision.toFixed(2)}</td>
-                    <td className="p-3 text-right">{cls.recall.toFixed(2)}</td>
-                    <td className="p-3 text-right font-semibold text-[#3D7D54]">
-                      {cls.f1.toFixed(3)}
-                    </td>
-                    <td className="p-3 text-right text-[#56616A]">{cls.testSupport}</td>
-                    <td className="p-3 text-right font-semibold text-[#3D7D54]">
-                      {cls.testCorrect} / {cls.testSupport}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
-
-        {/* Collapsible 5x5 Confusion Matrix */}
-        <div className="border border-[#D6D2C9] bg-[#FAF8F5] rounded-[3px] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowConfusionMatrix(!showConfusionMatrix)}
-            aria-expanded={showConfusionMatrix}
-            aria-controls="confusion-matrix-view"
-            className="w-full flex items-center justify-between p-3 text-left text-xs font-mono text-[#17202A] hover:bg-[#F4F1EA] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-[#76828D]" />
-              <span className="font-semibold uppercase">INSPECT 5 × 5 CONFUSION MATRIX</span>
-            </div>
-            <div className="flex items-center gap-1 text-[11px] text-[#56616A]">
-              <span>{showConfusionMatrix ? 'HIDE MATRIX' : 'SHOW MATRIX'}</span>
-              {showConfusionMatrix ? (
-                <ChevronDown className="h-3.5 w-3.5 text-[#376A9B]" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-[#76828D]" />
-              )}
-            </div>
-          </button>
-
-          {showConfusionMatrix && (
-            <div
-              id="confusion-matrix-view"
-              className="border-t border-[#D6D2C9] p-4 bg-[#FAF8F5] space-y-3"
-            >
-              <div className="text-[11px] font-mono text-[#56616A]">
-                Rows represent true ground-truth classes; columns represent predicted classes.
-                Diagonal entries confirm perfect isolation across the 75 held-out synthetic test
-                instances.
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="border border-[#D6D2C9] text-xs font-mono text-center mx-auto">
-                  <thead>
-                    <tr className="border-b border-[#D6D2C9] bg-[#EAE7E0] text-[10px] text-[#76828D] uppercase tracking-wider">
-                      <th scope="col" className="p-2 border-r border-[#D6D2C9] text-left">
-                        True \ Pred
-                      </th>
-                      {MORPHOLOGY_CLASSES.map((cls) => (
-                        <th
-                          key={cls.name}
-                          scope="col"
-                          className="p-2 border-r last:border-r-0 border-[#D6D2C9] min-w-[70px]"
-                        >
-                          {cls.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#D6D2C9]">
-                    {CONFUSION_MATRIX.map((row, rIdx) => (
-                      <tr key={MORPHOLOGY_CLASSES[rIdx].name} className="hover:bg-[#F4F1EA]">
-                        <td className="p-2 border-r border-[#D6D2C9] text-left font-semibold text-[#17202A] bg-[#FAF8F5]">
-                          {MORPHOLOGY_CLASSES[rIdx].label}
-                        </td>
-                        {row.map((val, cIdx) => (
-                          <td
-                            key={`${rIdx}-${cIdx}`}
-                            className={`p-2 border-r last:border-r-0 border-[#D6D2C9] font-mono font-semibold ${
-                              val > 0 ? 'bg-[#3D7D54]/15 text-[#2B573A]' : 'text-[#76828D]'
-                            }`}
-                          >
-                            {val}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+        <h3>Synthetic signal morphology classes</h3>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th>Description</th>
+                <th>Morphological signature</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MORPHOLOGY_CLASSES.map((cls) => (
+                <tr key={cls.name}>
+                  <th scope="row">
+                    {cls.label}
+                    <br />
+                    <code>{cls.name}</code>
+                  </th>
+                  <td>{cls.description}</td>
+                  <td>{cls.morphology}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-
-        {/* Mandatory Explicit Experimental Limitation Statement */}
-        <div className="border-l-4 border-[#C19348] border-y border-r border-[#D6D2C9] bg-[#FAF8F5] p-4 rounded-r-[3px] space-y-1.5 shadow-xs">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-[#C19348] shrink-0" />
-            <h4 className="text-xs font-semibold text-[#17202A] font-mono uppercase tracking-wider">
-              Empirical Scope & Mandatory Scientific Limitation Notice
-            </h4>
-          </div>
-          <p className="text-xs text-[#17202A] leading-relaxed font-medium pl-6">
+        <div className="aside">
+          <p>
+            <strong>Scientific morphology scope.</strong> These output classes represent simplified
+            synthetic signal morphology categories generated for controlled machine learning
+            experimentation. They are not physical source-identification labels (such as pulsars,
+            masers, or planetary transmitters) and do not constitute proof of extraterrestrial
+            technological origin.
+          </p>
+        </div>
+      </>
+    ),
+  },
+  {
+    id: 'evaluation',
+    label: 'Test of the CNN',
+    title: 'Experimental evaluation on a synthetic benchmark',
+    lead: 'Empirical evaluation results measured on an independently split controlled synthetic spectrogram dataset.',
+    body: (
+      <>
+        <div className="aside">
+          <h3>Scope and limitation</h3>
+          <p>
             “These results were measured on a small, independently split synthetic dataset with five
             generated signal families. They do not establish generalization to real telescope
             recordings, detection performance on astronomical observations, or reliable rejection of
             real radio-frequency interference.”
           </p>
-          <p className="text-[11px] text-[#56616A] leading-relaxed pl-6">
+          <p>
             These figures represent benchmark metrics on synthetic tiles and do not reflect
             production discovery rates, real-world observational accuracy, or astronomical candidate
             validation. In accordance with AETHON's scientific integrity principles, no unmeasured
@@ -739,48 +297,158 @@ export default function ModelPage() {
             astrophysical confidence scores are claimed.
           </p>
         </div>
-
-        {/* Reproducibility Artifacts Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-[2px] border border-[#D6D2C9] bg-[#FAF8F5] text-xs font-mono text-[#56616A]">
-          <div className="flex items-center gap-2">
-            <FileCode2 className="h-3.5 w-3.5 text-[#376A9B]" />
-            <span>
-              Dataset:{' '}
-              <code className="text-[#17202A] font-semibold">
-                backend/scripts/prepare_cnn_dataset.py
-              </code>
-            </span>
+        <div className="pair">
+          <div>
+            <h3>Result on the held-out tiles</h3>
+            <FactList
+              rows={[
+                ['Test accuracy', '100%, 75 of 75 synthetic tiles'],
+                ['Macro F1', '1.000, balanced across 5 classes'],
+                ['Test loss', '0.0046, cross-entropy'],
+              ]}
+            />
           </div>
-          <div className="flex items-center gap-2">
-            <Database className="h-3.5 w-3.5 text-[#376A9B]" />
-            <span>
-              Training CLI:{' '}
-              <code className="text-[#17202A] font-semibold">
-                backend/scripts/train_cnn_classifier.py
-              </code>
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#3D7D54]" />
-            <span>
-              Report:{' '}
-              <code className="text-[#17202A] font-semibold">
-                backend/data/cnn_models/training_report.json
-              </code>
-            </span>
+          <div>
+            <h3>Data and training</h3>
+            <FactList
+              rows={[
+                ['Training', '350 examples, 70 per class'],
+                ['Validation', '75 examples, 15 per class (early stopping)'],
+                ['Test', '75 examples, 15 per class (unseen during tuning)'],
+                ['Training run', 'Seed 42, Adam (lr = 1e-3), batch size 32, 29 epochs'],
+              ]}
+            />
           </div>
         </div>
-      </section>
+        <h3>Results by class</h3>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1</th>
+                <th>Correct</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MORPHOLOGY_CLASSES.map((cls, index) => {
+                const { precision, recall, f1, correct, support } = classScores(index);
+                return (
+                  <tr key={cls.name}>
+                    <th scope="row">{cls.label}</th>
+                    <td>{precision.toFixed(2)}</td>
+                    <td>{recall.toFixed(2)}</td>
+                    <td>{f1.toFixed(3)}</td>
+                    <td>
+                      {correct} of {support}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <h3>Confusion matrix</h3>
+        <p>
+          Rows represent true ground-truth classes; columns represent predicted classes. Diagonal
+          entries confirm perfect isolation across the 75 held-out synthetic test instances.
+        </p>
+        <div className="scroll">
+          <table className="max-w-xl">
+            <thead>
+              <tr>
+                <th>True class</th>
+                {MORPHOLOGY_CLASSES.map((cls) => (
+                  <th key={cls.name} scope="col">
+                    {cls.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {CONFUSION_MATRIX.map((row, index) => (
+                <tr key={MORPHOLOGY_CLASSES[index].name}>
+                  <th scope="row">{MORPHOLOGY_CLASSES[index].label}</th>
+                  {row.map((value, column) => (
+                    <td
+                      key={MORPHOLOGY_CLASSES[column].name}
+                      className={
+                        value > 0
+                          ? 'bg-scientific px-0! text-center font-mono text-white'
+                          : 'px-0! text-center font-mono text-ink-secondary'
+                      }
+                    >
+                      {value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3>Repeat it</h3>
+        <FactList
+          rows={[
+            ['Dataset', 'backend/scripts/prepare_cnn_dataset.py'],
+            ['Training', 'backend/scripts/train_cnn_classifier.py'],
+            ['Report', 'backend/data/cnn_models/training_report.json'],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: 'false-positives',
+    label: 'False positives',
+    title: 'False positives and empirical reality',
+    lead: 'In high-cadence radio astronomy, statistical deviations are frequent. Scientific rigor demands isolating true physical emission from systematic instrumentation artifacts.',
+    body: (
+      <>
+        {FALSE_POSITIVE_SOURCES.map((source) => (
+          <section key={source.id} className="space-y-1.5">
+            <h3>{source.title}</h3>
+            <p>{source.description}</p>
+            <p>
+              <strong>Origin:</strong> {source.origin}
+            </p>
+            <p>
+              <strong>What AETHON does:</strong> {source.mitigation}
+            </p>
+          </section>
+        ))}
+        <h3>Algorithms isolate mathematical deviations. Observers confirm physical reality.</h3>
+        <p>
+          Machine learning models excel at identifying subtle statistical outliers across terabyte
+          data streams, but an algorithm cannot declare a discovery. AETHON screens raw inputs into
+          prioritized queues so human researchers can conduct verification campaigns.
+        </p>
+        <p>
+          AETHON does not declare definitive discoveries. It isolates anomalous candidate signals
+          from astronomical noise baselines for researcher review and multi-telescope validation.
+        </p>
+      </>
+    ),
+  },
+];
 
-      {/* 5. The Reality of False Positives & Human-in-the-Loop Verification */}
-      <section aria-label="False Positives and Scientific Investigation">
-        <FalsePositiveReality />
-      </section>
-
-      {/* 6. Closing Scientific Instrument Navigation */}
-      <section aria-label="Triage Navigation">
-        <ModelCta />
-      </section>
+export default function ModelPage() {
+  return (
+    <PageTransition>
+      <PageHeader
+        title="Method"
+        description="How AETHON searches an observation, and what its results can and cannot tell you."
+        actions={
+          <>
+            <LinkButton to="/candidates">Candidates</LinkButton>
+            <LinkButton variant="primary" to="/discover">
+              Start a search
+            </LinkButton>
+          </>
+        }
+      />
+      <Reader sections={SECTIONS} />
     </PageTransition>
   );
 }
