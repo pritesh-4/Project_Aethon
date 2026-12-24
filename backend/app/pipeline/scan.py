@@ -71,7 +71,7 @@ class ScanResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-def _starts(length: int, size: int, overlap: int) -> list[int]:
+def starts(length: int, size: int, overlap: int) -> list[int]:
     """Start indices of overlapping blocks that together cover [0, length)."""
     if size >= length:
         return [0]
@@ -90,8 +90,8 @@ def plan_tiles(
     freq_overlap = min(config.drift_integration.max_drift_channels, cols // 2)
     return [
         (t, min(n_time, t + rows), f, min(n_freq, f + cols))
-        for t in _starts(n_time, rows, time_overlap)
-        for f in _starts(n_freq, cols, freq_overlap)
+        for t in starts(n_time, rows, time_overlap)
+        for f in starts(n_freq, cols, freq_overlap)
     ]
 
 

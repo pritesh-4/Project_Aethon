@@ -46,6 +46,7 @@ All paths start with `/api`.
 | POST        | `/candidates/{id}/assess`, `/review`                      | Score again, or record a review                                    |
 | GET         | `/candidates/{id}/dossier`, `/dossier.pdf`                | Export as JSON or PDF                                              |
 | GET         | `/candidates/{id}/earth-motion`                           | Compare its drift with the one the Earth's motion would cause      |
+| GET         | `/candidates/{id}/look-alikes`                            | Search its file for signals with the same or the opposite drift    |
 | POST        | `/cadences`                                               | Compare ON and OFF pointings                                       |
 | GET         | `/case-studies/blc1`                                      | Simulated walkthrough of blc1                                      |
 | GET, POST   | `/public-datasets/…`                                      | Search and import from the Breakthrough Listen archive, load demos |

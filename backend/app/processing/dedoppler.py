@@ -206,6 +206,55 @@ def _integrate(z: np.ndarray, drifts: np.ndarray) -> np.ndarray:
     return out
 
 
+def path_snr(
+    z: np.ndarray, drifts: np.ndarray, threshold: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Clipped power, SNR of every path as (n_drifts, start channel), and noise of each drift."""
+    n_t = z.shape[0]
+    # No fewer than MIN_CONTRIBUTING_ROWS rows can make a track, so one glitch never does
+    clipped = np.minimum(z, threshold * np.sqrt(n_t) / MIN_CONTRIBUTING_ROWS)
+    sums = _integrate(clipped, drifts)
+    centre = np.median(sums, axis=1, keepdims=True)
+    scatter = np.median(np.abs(sums - centre), axis=1, keepdims=True) * NORMAL_CONSISTENCY_FACTOR
+    # Each drift's own robust scatter, never below that of white noise
+    scale = np.maximum(scatter, np.sqrt(n_t))
+    return clipped, (sums - centre) / scale, scale
+
+
+def _climb_to_peak(
+    z: np.ndarray, clipped: np.ndarray, offsets: np.ndarray, d: int, start: int
+) -> tuple[int, int]:
+    """Drift index and start of the path along the real peak of a very strong signal.
+
+    Such a signal and its leakage are clipped to one flat top, where many paths sum to the same.
+    The logarithm keeps the shape of the peak and still lets no single glitch decide. Small steps
+    keep the path on this signal instead of jumping to another one that crosses it.
+    """
+    n_t, n_f = z.shape
+    rows = np.arange(n_t)
+    path = np.clip(start + offsets[d], 0, n_f - 1)
+    if np.count_nonzero(z[rows, path] > clipped[rows, path]) < n_t // 4:
+        return d, start
+
+    def level(d: int, start: int) -> float:
+        channels = start + offsets[d]
+        inside = (channels >= 0) & (channels < n_f)
+        return float(np.log1p(np.maximum(z[rows[inside], channels[inside]], 0.0)).sum())
+
+    best = level(d, start)
+    while True:
+        steps = [
+            (level(d + end - first, start + first), d + end - first, start + first)
+            for first in range(-2, 3)
+            for end in range(-2, 3)
+            if 0 <= d + end - first < len(offsets) and 0 <= start + first < n_f
+        ]
+        top = max(steps)
+        if top[0] <= best:
+            return d, start
+        best, d, start = top
+
+
 def find_drift_tracks(
     values: np.ndarray,
     mask: np.ndarray | None = None,
@@ -231,23 +280,18 @@ def find_drift_tracks(
     max_drift = min(cfg.max_drift_channels, n_f - 1)
     drifts = np.arange(-max_drift, max_drift + 1)
     threshold = snr_threshold(z, len(drifts) * n_f, cfg)
-    # No fewer than MIN_CONTRIBUTING_ROWS rows can make a track, so one glitch never does
-    clipped = np.minimum(z, threshold * np.sqrt(n_t) / MIN_CONTRIBUTING_ROWS)
+    clipped, snr, scale = path_snr(z, drifts, threshold)
+    remaining = z.copy()
 
     tracks: list[DriftTrack] = []
     rows = np.arange(n_t)
     offsets = np.array([_offsets(n_t, int(d)) for d in drifts])
-    sums = _integrate(clipped, drifts)
-    centre = np.median(sums, axis=1, keepdims=True)
-    scatter = np.median(np.abs(sums - centre), axis=1, keepdims=True) * NORMAL_CONSISTENCY_FACTOR
-    # Each drift's own robust scatter, never below that of white noise
-    scale = np.maximum(scatter, np.sqrt(n_t))
-    snr = (sums - centre) / scale
     while len(tracks) < cfg.max_tracks:
-        best_d, start = np.unravel_index(int(np.argmax(snr)), snr.shape)
-        if snr[best_d, start] < threshold:
+        top_d, top_start = np.unravel_index(int(np.argmax(snr)), snr.shape)
+        if snr[top_d, top_start] < threshold:
             break
-        path = int(start) + offsets[best_d]
+        best_d, start = _climb_to_peak(remaining, clipped, offsets, int(top_d), int(top_start))
+        path = start + offsets[best_d]
         inside = (path >= 0) & (path < n_f)
         half_width = _half_width(clipped, path, inside)
         persistence, spread_snr = _time_spread(z, path, inside)
@@ -255,7 +299,7 @@ def find_drift_tracks(
             DriftTrack(
                 time_start=time_offset,
                 time_stop=time_offset + n_t,
-                start_channel=frequency_offset + int(start),
+                start_channel=frequency_offset + start,
                 drift_channels=int(drifts[best_d]),
                 half_width_channels=half_width,
                 integrated_snr=round(float(z[rows[inside], path[inside]].sum() / np.sqrt(n_t)), 3),
@@ -270,6 +314,7 @@ def find_drift_tracks(
             ok = (cols >= 0) & (cols < n_f)
             removed = clipped[rows[ok], cols[ok]]
             clipped[rows[ok], cols[ok]] = 0.0
+            remaining[rows[ok], cols[ok]] = 0.0
             # Only the paths through the removed cells change; take the cells out of their sums
             starts = cols[ok] - offsets[:, ok]
             valid = (starts >= 0) & (starts < n_f)

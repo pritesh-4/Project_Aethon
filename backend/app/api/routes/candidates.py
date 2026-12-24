@@ -19,6 +19,7 @@ from app.candidates.schemas import (
     CandidateStatus,
 )
 from app.pipeline.earth_motion import EarthMotion, explain_earth_motion
+from app.pipeline.look_alikes import LookAlikeSearch, search_look_alikes
 from app.pipeline.run import candidate_spectrogram, save_region
 from app.schemas.candidates import (
     AssessCandidateRequest,
@@ -202,6 +203,24 @@ def get_earth_motion(
     candidate = get_candidate_service(request).get_candidate(candidate_id)
     record = get_repository(request).get_internal_record(candidate.source_observation_ids[0])
     return explain_earth_motion(candidate, record)
+
+
+@router.get(
+    "/{candidate_id}/look-alikes",
+    response_model=LookAlikeSearch,
+    summary="Search the file for other signals with the same or the opposite drift",
+    description="Nothing is stored and the score does not change. Large files take a while.",
+    responses={status.HTTP_404_NOT_FOUND: {"model": ApiErrorResponse}},
+)
+def get_look_alikes(
+    request: Request,
+    candidate_id: str = PathParam(..., description="Unique candidate identifier UUID"),
+) -> LookAlikeSearch:
+    """Search the whole band over the time in which the candidate's drift was measured."""
+    service = get_candidate_service(request)
+    candidate = service.get_candidate(candidate_id)
+    record = get_repository(request).get_internal_record(candidate.source_observation_ids[0])
+    return search_look_alikes(candidate, record, get_slice_service(request), service)
 
 
 @router.post(
