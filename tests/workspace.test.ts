@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
+import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
 import { sortRows } from '../src/lib/sort.ts';
 import { flattenBand, profiles } from '../src/lib/spectrogram.ts';
@@ -85,4 +87,39 @@ test('The CSV export leaves missing values empty and defuses formulas', () => {
     candidatesCsv([], () => null),
     ''
   );
+});
+
+test('A held or modified number key makes no review decision', () => {
+  const press = (key: string, extra = {}) =>
+    shortcutIndex({ key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra });
+  assert.equal(press('1'), 0);
+  assert.equal(press('1', { repeat: true }), null);
+  assert.equal(press('1', { ctrlKey: true }), null);
+  assert.equal(press('5'), null);
+});
+
+test('A second save for the same record is dropped until the first one ends', async () => {
+  let calls = 0;
+  let finish = () => {};
+  const task = () => {
+    calls++;
+    return new Promise<void>((resolve) => (finish = resolve));
+  };
+  const first = oncePer('a', task);
+  await oncePer('a', task);
+  assert.equal(calls, 1);
+  finish();
+  await first;
+  const failed = oncePer('a', () => Promise.reject(new Error('offline')));
+  await assert.rejects(failed);
+  const again = oncePer('a', task);
+  assert.equal(calls, 2, 'a failed save does not block the next one');
+  finish();
+  await again;
+});
+
+test('ON/OFF roles survive the address, and equal roles read the same', () => {
+  assert.deepEqual(rolesFromUrl('b,a', 'c'), { b: 'ON', a: 'ON', c: 'OFF' });
+  assert.deepEqual(rolesToUrl({ b: 'ON', c: 'OFF', a: 'ON' }), { on: 'a,b', off: 'c' });
+  assert.deepEqual(rolesFromUrl('', ''), {});
 });

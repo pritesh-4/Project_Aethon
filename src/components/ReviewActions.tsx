@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button.tsx';
 import { api } from '@/lib/api.ts';
 import { NEXT_STATUSES, REVIEW_LABELS } from '@/lib/candidates.ts';
-import { isTyping } from '@/lib/keys.ts';
+import { isTyping, oncePer, shortcutIndex } from '@/lib/keys.ts';
 import { formatUtc } from '@/lib/observations.ts';
 import { putCandidate } from '@/lib/records.ts';
 import type { Candidate, CandidateStatus } from '@/types/schemas.ts';
@@ -33,28 +33,28 @@ export function ReviewActions({ candidate, onReviewed }: ReviewActionsProps) {
   const [note, setNote] = useState('');
   const options = NEXT_STATUSES[candidate.status];
 
-  const handleReview = async (status: CandidateStatus) => {
-    if (pending) return;
-    setPending(status);
-    try {
-      const { candidate: updated } = await api.reviewCandidate(candidate.candidate_id, {
-        new_status: status,
-        reviewer_id: 'analyst',
-        action: 'status_transition',
-        notes: note.trim(),
-      });
-      setNote('');
-      putCandidate(updated);
-      onReviewed?.(updated);
-      toast.success(`Saved: ${REVIEW_LABELS[updated.status].toLowerCase()}`);
-    } catch (error: unknown) {
-      toast.error('The review was not saved', {
-        description: api.normalizeApiError(error).message,
-      });
-    } finally {
-      setPending(null);
-    }
-  };
+  const handleReview = (status: CandidateStatus) =>
+    oncePer(candidate.candidate_id, async () => {
+      setPending(status);
+      try {
+        const { candidate: updated } = await api.reviewCandidate(candidate.candidate_id, {
+          new_status: status,
+          reviewer_id: 'analyst',
+          action: 'status_transition',
+          notes: note.trim(),
+        });
+        setNote('');
+        putCandidate(updated);
+        onReviewed?.(updated);
+        toast.success(`Saved: ${REVIEW_LABELS[updated.status].toLowerCase()}`);
+      } catch (error: unknown) {
+        toast.error('The review was not saved', {
+          description: api.normalizeApiError(error).message,
+        });
+      } finally {
+        setPending(null);
+      }
+    });
 
   const pressRef = useRef<(index: number) => void>(undefined);
   useEffect(() => {
@@ -62,8 +62,8 @@ export function ReviewActions({ candidate, onReviewed }: ReviewActionsProps) {
   });
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
-      if (/^[1-4]$/.test(event.key)) pressRef.current?.(Number(event.key) - 1);
+      const index = shortcutIndex(event);
+      if (index != null && !isTyping(event.target)) pressRef.current?.(index);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);

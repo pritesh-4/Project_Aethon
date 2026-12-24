@@ -36,6 +36,25 @@ export function pointingRows(pointings: CadencePointing[], hits: CadenceHit[]): 
 
 export type Role = 'ON' | 'OFF';
 
+/** The roles as two comma-separated lists of observation ids, sorted so that equal roles match. */
+export function rolesToUrl(roles: Record<string, Role>): { on: string; off: string } {
+  const ids = (role: Role) =>
+    Object.keys(roles)
+      .filter((id) => roles[id] === role)
+      .sort()
+      .join(',');
+  return { on: ids('ON'), off: ids('OFF') };
+}
+
+export function rolesFromUrl(on: string, off: string): Record<string, Role> {
+  const entries = (list: string, role: Role) =>
+    list
+      .split(',')
+      .filter(Boolean)
+      .map((id) => [id, role] as const);
+  return Object.fromEntries([...entries(on, 'ON'), ...entries(off, 'OFF')]);
+}
+
 /** Why the chosen group cannot be compared yet, or null if it can. */
 export function groupProblem(
   roles: Record<string, Role>,

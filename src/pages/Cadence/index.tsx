@@ -10,10 +10,17 @@ import { PageTransition } from '@/components/ui/motion.tsx';
 import { Section } from '@/components/ui/Section.tsx';
 import { EmptyState, LoadError, Notice, SkeletonRows } from '@/components/ui/states.tsx';
 import { api } from '@/lib/api.ts';
-import { groupProblem, VERDICT_LABELS, type Role } from '@/lib/cadence.ts';
+import {
+  groupProblem,
+  rolesFromUrl,
+  rolesToUrl,
+  VERDICT_LABELS,
+  type Role,
+} from '@/lib/cadence.ts';
 import { formatDrift } from '@/lib/candidates.ts';
 import { durationSeconds, formatUtc, nameOf } from '@/lib/observations.ts';
 import { refreshRecords, useFreshRecords } from '@/lib/records.ts';
+import { useUrlState } from '@/lib/useUrlState.ts';
 import { cn } from '@/lib/utils.ts';
 import type { CadenceReport } from '@/types/schemas.ts';
 
@@ -22,6 +29,13 @@ const ROLES = [
   { value: 'ON', label: 'ON' },
   { value: 'OFF', label: 'OFF' },
 ] as const;
+
+/**
+ * The last comparison, kept while the app is open. Comparing again would store new evidence, so
+ * Back shows this one, and only for the same roles.
+ */
+let lastComparison: { key: string; report: CadenceReport } | null = null;
+const keepComparison = (key: string, report: CadenceReport) => (lastComparison = { key, report });
 
 const score = (value: number | null) => (value == null ? 'none' : value.toFixed(1));
 
@@ -83,11 +97,11 @@ function Comparison({ report, names }: { report: CadenceReport; names: Map<strin
 
 export default function CadencePage() {
   const { observations: stored, observationsError } = useFreshRecords();
-  const [roles, setRoles] = useState<Record<string, Role>>({});
+  const [{ on, off }, setUrl] = useUrlState({ on: '', off: '' });
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isComparing, setIsComparing] = useState(false);
-  const [report, setReport] = useState<CadenceReport | null>(null);
+  const [comparison, setComparison] = useState(lastComparison);
 
   // Without a start time an observation cannot be lined up with others
   const observations = useMemo(
@@ -97,6 +111,15 @@ export default function CadencePage() {
         .sort((a, b) => a.start - b.start),
     [stored]
   );
+  // An observation that has since been deleted loses its role
+  const chosen = rolesFromUrl(on, off);
+  const roles = stored
+    ? Object.fromEntries(
+        observations.flatMap(({ o }) => (chosen[o.id] ? [[o.id, chosen[o.id]] as const] : []))
+      )
+    : chosen;
+  const rolesKey = JSON.stringify(rolesToUrl(roles));
+  const report = comparison?.key === rolesKey ? comparison.report : null;
   const q = query.trim().toLowerCase();
   const shown = observations.filter(
     ({ o }) =>
@@ -112,13 +135,10 @@ export default function CadencePage() {
   const names = new Map(observations.map(({ o }) => [o.id, o.original_filename]));
 
   const setRole = (id: string, role: Role | 'SKIP') => {
-    setReport(null);
-    setRoles((current) => {
-      const next = { ...current };
-      if (role === 'SKIP') delete next[id];
-      else next[id] = role;
-      return next;
-    });
+    const next = { ...roles };
+    if (role === 'SKIP') delete next[id];
+    else next[id] = role;
+    setUrl(rolesToUrl(next));
   };
 
   const handleCompare = async () => {
@@ -126,7 +146,8 @@ export default function CadencePage() {
     setIsComparing(true);
     setError(null);
     try {
-      setReport(await api.compareCadence(ids('ON'), ids('OFF')));
+      const next = await api.compareCadence(ids('ON'), ids('OFF'));
+      setComparison(keepComparison(rolesKey, next));
       void refreshRecords();
     } catch (e: unknown) {
       setError(api.normalizeApiError(e).message);

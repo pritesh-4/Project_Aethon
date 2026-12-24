@@ -171,7 +171,7 @@ function RunView({
             </h2>
             {summary && (
               <p className="text-ink-secondary">
-                Searched {summary.cells_scanned.toLocaleString('en-US')} samples in{' '}
+                Searched {summary.cells_scanned.toLocaleString('en-US')} values in{' '}
                 {summary.duration_seconds.toFixed(1)} s and found {summary.hits_found}{' '}
                 {summary.hits_found === 1 ? 'signal' : 'signals'}.
               </p>
@@ -225,7 +225,8 @@ function RunView({
 
 export default function DiscoverPage() {
   const { observations } = useFreshRecords();
-  const [{ from, id }, setUrl] = useUrlState({ from: 'samples', id: '' });
+  // 'results' marks that a search was opened here, so that Back shows it again
+  const [{ from, id, results }, setUrl] = useUrlState({ from: 'samples', id: '', results: '' });
   const [config, setConfig] = useState<SearchConfig>({
     sensitivity: 'standard',
     rejectTerrestrialRfi: true,
@@ -233,16 +234,23 @@ export default function DiscoverPage() {
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const observation = observations?.find((o) => o.id === id);
-  const analysis = useAnalysisRun(observation?.id ?? null);
+  const analysis = useAnalysisRun(observation?.id ?? null, results === '1');
   const { run, isActive, error } = analysis;
   const stage = stageOf(run, isActive);
   const isRunView = observation && (isActive || stage === 'complete' || run?.status === 'failed');
   const source = SOURCES.find(({ value }) => value === from)?.value ?? 'samples';
 
-  const start = () => void analysis.start(toRunConfig(config));
+  const start = () => {
+    setUrl({ results: '1' });
+    void analysis.start(toRunConfig(config));
+  };
+  const reset = () => {
+    analysis.reset();
+    setUrl({ results: '' });
+  };
   const choose = (chosen: ObservationRecordResponse) => {
     analysis.reset();
-    setUrl({ id: chosen.id });
+    setUrl({ id: chosen.id, results: '' });
     // Beside the list on a wide screen, below it on a phone
     panelRef.current?.scrollIntoView({ block: 'nearest' });
   };
@@ -265,7 +273,7 @@ export default function DiscoverPage() {
                   Cancel the run
                 </Button>
               ) : (
-                <Button onClick={analysis.reset}>New search</Button>
+                <Button onClick={reset}>New search</Button>
               )}
               {analysis.candidates.length > 0 && (
                 <LinkButton variant="primary" to={`/candidates?q=${observation.id}`}>
@@ -284,7 +292,7 @@ export default function DiscoverPage() {
             <Button size="sm" onClick={start}>
               Search again
             </Button>
-            <Button size="sm" variant="ghost" onClick={analysis.reset}>
+            <Button size="sm" variant="ghost" onClick={reset}>
               Dismiss
             </Button>
           </p>

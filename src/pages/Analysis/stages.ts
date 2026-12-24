@@ -66,14 +66,18 @@ export function stageContent(
 
   const facts = candidateFacts(candidate);
   if (stage === 'signal') {
+    const warnings = candidate.current_assessment?.warnings ?? [];
+    const summary =
+      facts.driftRateHzPerSec != null
+        ? `Power adds up along a straight path that drifts by ${formatDrift(facts.driftRateHzPerSec)}. The dashed line shows that path.`
+        : 'The region stands out from the noise, but no drifting track was found in it.';
     return {
       question: 'What was measured?',
-      summary:
-        facts.driftRateHzPerSec != null
-          ? `Power adds up along a straight path that drifts by ${formatDrift(facts.driftRateHzPerSec)}. The dashed line shows that path.`
-          : 'The region stands out from the noise, but no drifting track was found in it.',
+      summary: warnings.length
+        ? `${summary} Read the cautions below before you rely on it.`
+        : summary,
       rows: factRows(facts).slice(1, 7),
-      notes: [],
+      notes: warnings,
     };
   }
   if (stage === 'interference') {

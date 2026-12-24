@@ -4,6 +4,31 @@ import { useEffect, useRef } from 'react';
 export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('input, textarea, select, dialog') != null;
 
+/** 0 for the key 1, and so on. A held key repeats, and a repeat must not decide anything. */
+export function shortcutIndex(event: {
+  key: string;
+  repeat: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+}): number | null {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return null;
+  return /^[1-4]$/.test(event.key) ? Number(event.key) - 1 : null;
+}
+
+const busy = new Set<string>();
+
+/** Drops a call while an earlier one for the same id is still running, across remounts too. */
+export async function oncePer(id: string, task: () => Promise<void>): Promise<void> {
+  if (busy.has(id)) return;
+  busy.add(id);
+  try {
+    await task();
+  } finally {
+    busy.delete(id);
+  }
+}
+
 /** While a row is selected, the up and down arrows move the selection. */
 export function useListKeys(
   ids: string[],

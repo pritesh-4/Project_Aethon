@@ -20,7 +20,7 @@ export function FactList({
           <dt className={cn('shrink-0 text-ink-secondary', isProse && 'w-24')}>{label}</dt>
           <dd
             className={cn(
-              'min-w-0 break-words',
+              'min-w-0 wrap-anywhere',
               !isProse && 'text-right',
               !isProse && isMeasured(value) && 'font-mono'
             )}
