@@ -292,3 +292,12 @@ def test_cut_off_fits_is_refused(tmp_path: Path, create: Callable[..., Path]) ->
     path.write_bytes(path.read_bytes()[:-20000])
     with pytest.raises(InvalidFileContentError, match="cut off"):
         FitsAdapter().parse(path)
+
+
+@pytest.mark.parametrize(("telescope_id", "name"), [(9, "Allen"), (11, "LOFAR"), (64, "MeerKAT")])
+def test_telescope_names_follow_the_sigproc_ids(
+    tmp_path: Path, telescope_id: int, name: str
+) -> None:
+    """Regression: LOFAR files were labelled MeerKAT, and MeerKAT files had no name."""
+    path = create_synthetic_filterbank(tmp_path / "t.fil", telescope_id=telescope_id)
+    assert name in (FilterbankAdapter().parse(path).metadata.telescope_name or "")

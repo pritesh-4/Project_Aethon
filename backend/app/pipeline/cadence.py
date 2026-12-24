@@ -7,6 +7,7 @@ also appears while the telescope looks away from the target does not come from t
 import uuid
 from collections.abc import Callable
 from math import ceil, sqrt
+from typing import Any
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -304,10 +305,8 @@ def _grid(record: ObservationRecordInternal) -> PointingGrid:
     )
 
 
-def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
-    """The drift track last measured in the candidate's own pointing, or why there is none."""
-    no_track = "It has no measured drift track; a short burst cannot be expected to repeat."
-    coords = candidate.physical_coordinates
+def latest_drift(candidate: Candidate) -> dict[str, Any] | None:
+    """What the last analysis measured along the candidate's drift track; None without a track."""
     drift = next(
         (
             e.scores_or_parameters
@@ -317,6 +316,16 @@ def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
         None,
     )
     if not drift or not drift.get("integrated_snr") or drift.get("drift_rate_hz_per_s") is None:
+        return None
+    return drift
+
+
+def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
+    """The drift track last measured in the candidate's own pointing, or why there is none."""
+    no_track = "It has no measured drift track; a short burst cannot be expected to repeat."
+    coords = candidate.physical_coordinates
+    drift = latest_drift(candidate)
+    if drift is None:
         return no_track
     if any(coords.get(k) is None for k in ("freq_center_hz", "time_center_s", "duration_s")):
         return no_track

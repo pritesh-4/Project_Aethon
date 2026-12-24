@@ -28,9 +28,12 @@ SIGPROC_TELESCOPES: dict[int, str] = {
     6: "Green Bank Telescope (GBT)",
     7: "Giant Metrewave Radio Telescope (GMRT)",
     8: "Effelsberg 100m Radio Telescope",
-    9: "13.7m Telescope",
+    9: "Allen Telescope Array (ATA)",
     10: "SRT (Sardinia Radio Telescope)",
-    11: "MeerKAT Radio Telescope",
+    11: "LOFAR",
+    12: "Very Large Array (VLA)",
+    20: "CHIME",
+    64: "MeerKAT Radio Telescope",
 }
 
 
