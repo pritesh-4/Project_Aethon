@@ -69,6 +69,10 @@ def test_run_turns_a_file_into_scored_candidates(client: TestClient, tmp_path: P
     )
     assert analyzed == completed
     assert run["results_summary"]["cells_scanned"] == 32 * 2048
+    # 128 channels of 2.8 Hz in 31 s; past one channel per 1 s sample the power smears
+    searched = run["results_summary"]["drift_range_searched"]
+    assert searched["max_hz_per_s"] == pytest.approx(128 * 2.8 / 31, rel=1e-3)
+    assert searched["full_strength_up_to_hz_per_s"] == pytest.approx(2.8, rel=1e-3)
     assert len(run["candidate_ids"]) == run["results_summary"]["hits_found"] == 2
 
     candidates = client.get(f"/api/candidates?observation_id={obs_id}").json()["items"]

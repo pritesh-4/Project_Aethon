@@ -140,6 +140,7 @@ def execute_run(
         "windows_flagged": scan.windows_flagged,
         "unconfirmed_windows": scan.unconfirmed_windows,
         "non_finite_fraction": scan.non_finite_fraction,
+        "drift_range_searched": scan.drift_range_searched,
         "hits_found": len(scan.hits),
         "hits_not_promoted": len(scan.hits) - len(promoted),
         "candidates_saved": len(candidate_ids),

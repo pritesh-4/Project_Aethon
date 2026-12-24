@@ -65,6 +65,9 @@ class ScanResult(BaseModel):
         default=0, description="Flagged windows too weakly supported to become hits"
     )
     non_finite_fraction: float = 0.0
+    drift_range_searched: dict[str, float] | None = Field(
+        default=None, description="Drift rates in Hz/s the search covered, if it ran on known axes"
+    )
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -90,6 +93,22 @@ def plan_tiles(
         for t in _starts(n_time, rows, time_overlap)
         for f in _starts(n_freq, cols, freq_overlap)
     ]
+
+
+def _drift_range(
+    tile: Tile, config: DetectionPipelineConfig, step_s: float | None, width_hz: float | None
+) -> dict[str, float] | None:
+    """Fastest drift searched, and the fastest one whose power is not smeared over channels."""
+    drift = config.drift_integration
+    rows, cols = tile[1] - tile[0], tile[3] - tile[2]
+    if not drift.enabled or not step_s or not width_hz or rows < 2:
+        return None
+    per_step = abs(width_hz) / step_s
+    fastest = min(drift.max_drift_channels, cols - 1) / (rows - 1) * per_step
+    return {
+        "max_hz_per_s": round(fastest, 6),
+        "full_strength_up_to_hz_per_s": round(min(fastest, per_step), 6),
+    }
 
 
 def scan_observation(
@@ -149,6 +168,12 @@ def scan_observation(
         windows_flagged=len(regions),
         unconfirmed_windows=single,
         non_finite_fraction=round(non_finite / max(1, cells), 6),
+        drift_range_searched=_drift_range(
+            tiles[0],
+            cfg,
+            tile.time_axis.sampling_interval_seconds,
+            tile.frequency_axis.channel_spacing_hz,
+        ),
         warnings=warnings,
     )
 
