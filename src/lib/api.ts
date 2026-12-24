@@ -12,6 +12,7 @@ import {
   AnalysisRunSchema,
   Blc1WalkthroughSchema,
   CadenceReportSchema,
+  EarthMotionSchema,
   CandidateListResponseSchema,
   CandidateResponseSchema,
   DemoLoadResponseSchema,
@@ -30,6 +31,7 @@ import type {
   AnalysisRunListResponse,
   Blc1Walkthrough,
   CadenceReport,
+  EarthMotion,
   RunConfigRequest,
   ApiErrorPayload,
   HealthStatus,
@@ -546,6 +548,13 @@ export async function getCandidate(candidateId: string): Promise<CandidateRespon
   return validated(CandidateResponseSchema, response);
 }
 
+export async function getEarthMotion(candidateId: string): Promise<EarthMotion> {
+  const response = await apiClient.get(
+    `/candidates/${encodeURIComponent(candidateId)}/earth-motion`
+  );
+  return validated(EarthMotionSchema, response);
+}
+
 /** Looks for every candidate of the ON observations in all others and re-scores it. */
 export async function compareCadence(onIds: string[], offIds: string[]): Promise<CadenceReport> {
   const response = await apiClient.post(
@@ -689,6 +698,7 @@ export const api = {
   cancelRun,
   getCandidates,
   getCandidate,
+  getEarthMotion,
   downloadCandidatePdf,
   reviewCandidate,
   compareCadence,
