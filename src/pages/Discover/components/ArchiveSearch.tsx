@@ -193,7 +193,7 @@ export function ArchiveSearch({
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<{ message: string; isMore: boolean } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const search = useCallback(async (next: Query, previous: PublicDatasetItem[] = []) => {
@@ -219,7 +219,7 @@ export function ArchiveSearch({
         setSelectedId((page.items.find(canImport) ?? page.items[0])?.id ?? null);
       }
     } catch (failure: unknown) {
-      setSearchError(messageOf(failure));
+      setSearchError({ message: messageOf(failure), isMore: previous.length > 0 });
     } finally {
       setIsSearching(false);
     }
@@ -354,10 +354,10 @@ export function ArchiveSearch({
           </p>
 
           <div className="mt-4">
-            {searchError ? (
+            {searchError && !searchError.isMore ? (
               <LoadError
                 title="The search failed"
-                message={searchError}
+                message={searchError.message}
                 onRetry={() => void search(searched)}
               />
             ) : !items ? (
@@ -374,6 +374,11 @@ export function ArchiveSearch({
                   {!items.some(canImport) &&
                     '. None of them can be imported; choose one to see the reason'}
                 </p>
+                {searchError && (
+                  <Notice tone="error" className="mb-3">
+                    More files could not be loaded. {searchError.message}
+                  </Notice>
+                )}
                 <div className="max-h-96 overflow-y-auto">
                   <DataTable
                     label="Files in the archive"
