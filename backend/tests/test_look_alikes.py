@@ -141,6 +141,27 @@ def test_search_over_the_api(client: TestClient, tmp_path: Path) -> None:
     assert same["integrated_snr"] > mirrored["integrated_snr"]
 
 
+@pytest.mark.parametrize("drift", [7.5, 12.5])
+def test_equal_drifts_match_wherever_in_a_channel_they_start(
+    client: TestClient, tmp_path: Path, drift: float
+) -> None:
+    """Rounding to whole channels moves each measured drift by up to about one channel."""
+    data = _noise(10)
+    rows = np.arange(N_TIME)
+    middles = 400 + 800 * np.arange(10) + np.arange(10) / 10
+    for i, middle in enumerate(middles):
+        path = middle + (-1) ** i * drift * (rows / (N_TIME - 1) - 0.5)
+        left = np.floor(path).astype(int)
+        data[rows, left] += 5.0 * (left + 1 - path)
+        data[rows, left + 1] += 5.0 * (path - left)
+    observation_id = _upload(client, tmp_path, data)
+    found = [
+        _search(client, _candidate(client, observation_id, int(m)))["total_matches"]
+        for m in middles
+    ]
+    assert found == [9] * 10
+
+
 def test_long_lists_are_cut_but_counted(client: TestClient, tmp_path: Path) -> None:
     data = _noise(5)
     for i in range(61):
