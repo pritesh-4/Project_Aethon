@@ -7,6 +7,7 @@ import { filterbankFile } from './filterbank_file.ts';
 process.env.VITE_API_BASE_URL ??= 'http://127.0.0.1:8000/api';
 const { api, apiClient } = await import('../src/lib/api.ts');
 const { candidateFacts } = await import('../src/lib/candidates.ts');
+const { guideFiles, ON_OFF_SET_ID } = await import('../src/lib/guide.ts');
 const { followRun } = await import('../src/lib/runs.ts');
 
 // The Node adapter cannot return the PDF as a Blob, as browsers do
@@ -28,6 +29,9 @@ test('demo, run, candidate, review and dossier replies match the client schemas'
 
   const samples = await api.getDemoSamples();
   assert.ok(samples.some((s) => s.id === 'synthetic-drifting-beacon'));
+  const set = await api.loadDemoSample(ON_OFF_SET_ID);
+  const files = guideFiles(set.pointings.map((pointing) => pointing.observation));
+  assert.equal(files.missing, 0, 'the guide must know the file names of the server');
   const { observation } = await api.loadDemoSample('synthetic-drifting-beacon');
   assert.equal(observation.is_synthetic, true);
 

@@ -204,7 +204,7 @@ npm run dev     # starts the page on port 5173`}</code>
         </p>
         <h3>Fixed random seeds</h3>
         <p>
-          The synthetic demo, the benchmark and the Isolation Forest use seed <code>42</code>, so a
+          The simulated demos, the benchmark and the Isolation Forest use seed <code>42</code>, so a
           repeated run gives the same detections. Each run also stores its settings.
         </p>
       </>

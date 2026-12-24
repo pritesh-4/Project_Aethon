@@ -99,7 +99,14 @@ export default function ObservatoryPage() {
     true
   );
   const selected = candidates.find((c) => c.candidate_id === candidateId) ?? candidates[0] ?? null;
-  const select = (id: string) => setParams({ id }, { replace: true });
+  const select = (id: string) =>
+    setParams(
+      (current) => {
+        current.set('id', id);
+        return current;
+      },
+      { replace: true }
+    );
 
   const uploadButton = (
     <Button icon={<Upload />} onClick={() => setIsUploading(true)}>

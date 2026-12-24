@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { SyntheticTag } from '@/components/tags.tsx';
 import { Button } from '@/components/ui/Button.tsx';
 import { LoadError, Notice, SkeletonRows } from '@/components/ui/states.tsx';
 import { api } from '@/lib/api.ts';
+import { loadGuide, ON_OFF_SET_ID } from '@/lib/guide.ts';
 import { formatBytes } from '@/lib/observations.ts';
 import { putObservation } from '@/lib/records.ts';
 import type { DemoSampleInfo, ObservationRecordResponse } from '@/types/schemas.ts';
@@ -15,7 +17,10 @@ const factsOf = (sample: DemoSampleInfo) => [
   ['Telescope', sample.telescope],
   ['First channel', `${sample.frequency_mhz.toFixed(1)} MHz`],
   ['Size', `${sample.channel_count} channels × ${sample.time_sample_count} samples`],
-  ['File', `${sample.format}, ${formatBytes(sample.file_size_bytes)}`],
+  [
+    sample.file_count > 1 ? 'Files' : 'File',
+    `${sample.file_count > 1 ? `${sample.file_count} × ` : ''}${sample.format}, ${formatBytes(sample.file_size_bytes)}`,
+  ],
 ];
 
 export function SampleList({
@@ -25,6 +30,7 @@ export function SampleList({
   chosenId: string | undefined;
   onChoose: (observation: ObservationRecordResponse) => void;
 }) {
+  const navigate = useNavigate();
   const [samples, setSamples] = useState<DemoSampleInfo[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -47,6 +53,10 @@ export function SampleList({
     setLoadingId(sample.id);
     setError(null);
     try {
+      if (sample.id === ON_OFF_SET_ID) {
+        void navigate(await loadGuide());
+        return;
+      }
       const { observation, is_duplicate } = await api.loadDemoSample(sample.id);
       setStoredAs((current) => ({ ...current, [sample.id]: observation.id }));
       putObservation(observation);
@@ -76,7 +86,7 @@ export function SampleList({
   return (
     <>
       <p className="max-w-prose text-ink-secondary">
-        Two small files that come with AETHON. They need no download from an archive.
+        These samples come with AETHON. They need no download from an archive.
       </p>
       {error && (
         <Notice tone="error" className="mt-3">
@@ -105,7 +115,13 @@ export function SampleList({
                     disabled={loadingId != null}
                     onClick={() => void handleLoad(sample)}
                   >
-                    {sample.is_synthetic ? 'Use the synthetic sample' : 'Use the real sample'}
+                    {sample.id !== ON_OFF_SET_ID
+                      ? sample.is_synthetic
+                        ? 'Use the synthetic sample'
+                        : 'Use the real sample'
+                      : loadingId === sample.id
+                        ? 'Generating six files…'
+                        : 'Load the set and start the guide'}
                   </Button>
                 )}
               </div>

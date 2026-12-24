@@ -11,7 +11,7 @@ const WORKFLOW: { title: string; page: string; path?: string; action: string }[]
     page: 'Discover',
     path: '/discover',
     action:
-      'Upload a .fil, .h5 or .fits file, import one from the Breakthrough Listen archive, or load a sample.',
+      'Upload a .fil, .h5 or .fits file, import one from the Breakthrough Listen archive, or load a sample. A simulated ON/OFF set comes with a short guide through the checks.',
   },
   {
     title: 'Look at the data',

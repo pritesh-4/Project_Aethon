@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 
+import { Guide } from '@/components/Guide.tsx';
 import { IconButton } from '@/components/ui/Button.tsx';
 import { useFreshRecords } from '@/lib/records.ts';
 import { cn } from '@/lib/utils.ts';
@@ -97,7 +98,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           onOpenMenu={() => drawerRef.current?.showModal()}
           onOpenSearch={() => setIsSearchOpen(true)}
         />
-        <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <Guide />
+        <main
+          id="main"
+          tabIndex={-1}
+          className="outline-none mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        >
           {children}
         </main>
       </div>
