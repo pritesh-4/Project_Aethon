@@ -153,10 +153,10 @@ export default function CandidatesPage() {
     {
       key: 'compare',
       label: 'Compare',
-      render: ({ id }) => (
+      render: ({ id, facts, target }) => (
         <input
           type="checkbox"
-          aria-label="Compare this candidate"
+          aria-label={`Compare ${formatMHz(facts.frequencyMHz, id)} in ${target}`}
           checked={compared.includes(id)}
           disabled={!compared.includes(id) && compared.length >= MAX_COMPARED}
           onChange={() => toggleCompared(id)}
