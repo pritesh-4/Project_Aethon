@@ -116,3 +116,41 @@ def test_analysis_follows_the_signal_not_noise_peaks() -> None:
     quiet = AnalysisService().analyze_array(noise, "obs", *axes)
     assert quiet.track is None
     assert (quiet.drift_estimate.r_squared or 0.0) < 0.3
+
+
+def _receiver_noise(seed: int, n_t: int, n_f: int, kind: str) -> np.ndarray:
+    """Signal-free power whose noise grows with the receiver's gain."""
+    x = np.linspace(0, 1, n_f)
+    gain = {"rolloff": 0.2 + 0.8 * np.exp(-(((x - 0.5) / 0.28) ** 4)), "slope": 1 + 2 * x}[kind]
+    return np.random.default_rng(seed).chisquare(20, (n_t, n_f)) * gain
+
+
+@pytest.mark.parametrize("kind", ["rolloff", "slope"])
+@pytest.mark.parametrize("n_t", [16, 128])
+def test_uneven_receiver_gain_makes_no_tracks(kind: str, n_t: int) -> None:
+    for seed in range(5):
+        assert find_drift_tracks(_receiver_noise(seed, n_t, 1024, kind)) == []
+
+
+@pytest.mark.parametrize("n_t", [8, 12, 16])
+def test_few_time_samples_make_no_noisy_tracks(n_t: int) -> None:
+    for seed in range(20):
+        assert find_drift_tracks(np.random.default_rng(seed).normal(0, 1, (n_t, 1024))) == []
+
+
+def test_signals_do_not_raise_their_own_noise_level() -> None:
+    noise = np.random.default_rng(12).normal(100.0, 5.0, (64, 1024))
+    carrier, noisy_carrier, comb = noise.copy(), noise.copy(), noise.copy()
+    carrier[:, 500] += 15.0
+    noisy_carrier[:, 500:505] *= 1.2  # power that fluctuates more, not only stands higher
+    comb[:, 400:640:12] += 15.0
+    # A constant offset of 3 sigma over 64 rows sums to 24 sigma
+    assert find_drift_tracks(carrier)[0].integrated_snr == pytest.approx(24, abs=2.5)
+    assert find_drift_tracks(noisy_carrier)[0].integrated_snr > 25
+    assert find_drift_tracks(comb)[-1].integrated_snr > 20
+
+
+def test_a_masked_block_does_not_disturb_the_noise_level_beside_it() -> None:
+    data = _receiver_noise(3, 64, 1024, "slope")
+    data[:, 480:600] = np.nan
+    assert find_drift_tracks(data) == []

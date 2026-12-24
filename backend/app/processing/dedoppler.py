@@ -16,6 +16,7 @@ from app.processing.statistics import NORMAL_CONSISTENCY_FACTOR, dither_quantise
 MIN_TIME_STEPS: int = 8
 MIN_CONTRIBUTING_ROWS: int = 4
 PERSISTENCE_BLOCKS: int = 8
+MIN_NOISE_SHAPE: float = 0.1
 
 
 class DriftIntegrationConfig(BaseModel):
@@ -89,10 +90,36 @@ def _band_shape(profile: np.ndarray) -> np.ndarray:
     return smooth[half : half + profile.size]
 
 
-def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
-    """Return noise-normalised power with band shape and per-row gain removed.
+def _noise_shape(residual: np.ndarray, bad: np.ndarray) -> np.ndarray:
+    """Relative noise level of each channel, smooth across the band, 1 for a typical channel.
 
-    The band shape comes from a wide running median, so stationary narrow carriers survive.
+    Receiver noise grows with gain, so one level for the whole band turns noise in its sensitive
+    part into signals. Differences between successive samples see the noise but not a carrier,
+    even one that drifts or switches on. The wide median then hides single noisy channels and
+    steadies the estimate for observations with few time samples.
+    """
+    steps = np.abs(np.diff(residual, axis=0))
+    unusable = bad[1:] | bad[:-1]
+    used = np.flatnonzero(~unusable.all(axis=0))
+    if used.size == 0:
+        return np.ones(residual.shape[1])
+    if unusable.any():
+        level = np.nanmedian(np.where(unusable, np.nan, steps)[:, used], axis=0)
+        level = np.interp(np.arange(residual.shape[1]), used, level)
+    else:
+        level = np.median(steps, axis=0)
+    typical = float(np.median(level))
+    if typical < 1e-12:
+        return np.ones(residual.shape[1])
+    # The floor keeps dead channels from being blown up into noise
+    shape: np.ndarray = np.maximum(_band_shape(level) / typical, MIN_NOISE_SHAPE)
+    return shape
+
+
+def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
+    """Return noise-normalised power with band shape, noise shape and per-row gain removed.
+
+    Both shapes come from a wide running median, so stationary narrow carriers survive.
     Flagged and non-finite cells become 0, which adds nothing to a path sum.
     """
     bad = ~np.isfinite(values)
@@ -105,6 +132,8 @@ def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
     filled = np.where(bad, np.nanmedian(data), data)
     band = _band_shape(np.median(filled, axis=0))
     residual = filled - band
+    row_level = np.median(residual, axis=1, keepdims=True)
+    residual /= _noise_shape(residual - row_level, bad)
     residual -= np.median(residual, axis=1, keepdims=True)
     sigma = np.median(np.abs(residual)) * NORMAL_CONSISTENCY_FACTOR
     if sigma < 1e-12:
