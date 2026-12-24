@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button.tsx';
 import { DataTable, type Column } from '@/components/ui/DataTable.tsx';
 import { api } from '@/lib/api.ts';
 import { formatDrift } from '@/lib/candidates.ts';
-import { formatOffset, matchCount } from '@/lib/lookAlikes.ts';
+import { cutNote, formatOffset } from '@/lib/lookAlikes.ts';
 import type { LookAlike, LookAlikes as Reply } from '@/types/schemas.ts';
 
 const mhz = (match: LookAlike) => (match.frequency_hz / 1e6).toFixed(6);
@@ -42,7 +42,7 @@ const COLUMNS: Column<LookAlike>[] = [
       <>
         {formatDrift(match.drift_rate_hz_per_s)}
         <span className="block font-sans text-xs text-ink-secondary">
-          {match.kind === 'same' ? 'same' : 'mirrored'}
+          {match.kind === 'same' ? 'same' : 'opposite'}
         </span>
       </>
     ),
@@ -59,13 +59,14 @@ const COLUMNS: Column<LookAlike>[] = [
 function Result({ reply, candidateHz }: { reply: Reply; candidateHz: number | null }) {
   const { searched_from_hz: from, searched_to_hz: to, total_matches: total, matches } = reply;
   if (reply.status !== 'searched') return <p>{reply.explanation}</p>;
+  const note = cutNote(total, matches.length);
   return (
     <>
       <p>{reply.explanation}</p>
       {from != null && to != null && to > from && (
         <FrequencyStrip from={from} to={to} candidateHz={candidateHz} matches={matches} />
       )}
-      <p>{matchCount(total, matches.length)}</p>
+      {note && <p className="text-[13px] text-ink-secondary">{note}</p>}
       {matches.length > 0 && (
         <DataTable
           label="Look-alikes"
@@ -73,13 +74,6 @@ function Result({ reply, candidateHz }: { reply: Reply; candidateHz: number | nu
           rows={matches}
           rowId={(match) => `${match.frequency_hz}:${match.kind}`}
         />
-      )}
-      {total != null && (
-        <p className="text-[13px] text-attention-ink">
-          {total === 0
-            ? 'Finding none does not clear this signal, and only this one file was searched.'
-            : 'Look-alikes are a reason for caution, not proof. Only this one file was searched.'}
-        </p>
       )}
     </>
   );
@@ -114,11 +108,14 @@ export function LookAlikes({
     <section className="space-y-3 border-t border-border-default pt-4">
       <h3 className="text-base font-semibold">Are there look-alikes at other frequencies?</h3>
       <p className="text-ink-secondary">
-        Signals with the same drift elsewhere in the file point to electronics near the telescope.
+        Searches this file for other signals with the same or exactly the opposite drift, over the
+        time in which the drift was measured.
       </p>
       <div aria-live="polite" className="space-y-3">
         {isSearching && (
-          <p className="text-[13px] text-ink-secondary">This can take several seconds.</p>
+          <p className="text-[13px] text-ink-secondary">
+            This takes from a few seconds to over a minute for a large file.
+          </p>
         )}
         {error && <p className="text-[13px] text-error-ink">The search did not finish. {error}</p>}
         {reply && !isSearching && !error && <Result reply={reply} candidateHz={candidateHz} />}

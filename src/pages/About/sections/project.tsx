@@ -105,7 +105,7 @@ const PHASES: {
   },
   {
     title: 'Look-alike search within one file',
-    desc: 'On request, signals with the same or mirrored drift at other frequencies, for a person to judge.',
+    desc: 'On request, the file of a candidate is searched for other signals with the same or exactly the opposite drift.',
     status: 'Completed',
     kind: 'done',
   },

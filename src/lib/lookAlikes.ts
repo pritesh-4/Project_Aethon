@@ -10,9 +10,9 @@ export function formatOffset(hz: number): string {
   return `${hz > 0 ? '+' : ''}${Number((hz / scale).toPrecision(4))} ${unit}`;
 }
 
-/** How many were found, and how many of those are listed. Zero only follows a real search. */
-export function matchCount(total: number | null, shown: number): string {
-  if (total == null) return 'The number of look-alikes is unknown.';
-  if (total > shown) return `${total} look-alikes found. Only ${shown} of them are shown.`;
-  return total === 1 ? '1 look-alike found.' : `${total} look-alikes found.`;
+/** Said only when the server left some out; its own sentence already gives the number found. */
+export function cutNote(total: number | null, shown: number): string | null {
+  return total != null && total > shown
+    ? `The list shows the strongest ${shown} of ${total}.`
+    : null;
 }

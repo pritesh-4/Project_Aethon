@@ -97,12 +97,12 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     notes: 'Sorts small synthetic tiles into five shapes. No observation is ever passed to it.',
   },
   {
-    component: 'Automatic look-alike search',
+    component: 'Look-alike search within one file',
     category: 'implemented',
     categoryLabel: 'Implemented',
-    scope: 'Backend',
+    scope: 'Backend and /analysis',
     evidence: 'backend/app/pipeline/look_alikes.py',
-    notes: 'Searches the file of a candidate for other signals with the same or exactly the opposite drift. It covers one file at a time and does not change the score.',
+    notes: 'On request, searches the file of a candidate for other signals with the same or exactly the opposite drift. It covers one file at a time and does not change the score.',
   },
   {
     component: 'Multi-beam comparison',

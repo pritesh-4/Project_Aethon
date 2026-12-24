@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
 import { driftAxis } from '../src/lib/earthMotion.ts';
-import { formatOffset, matchCount, stripPosition } from '../src/lib/lookAlikes.ts';
+import { cutNote, formatOffset, stripPosition } from '../src/lib/lookAlikes.ts';
 import { searchedDrift } from '../src/lib/runs.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
@@ -208,10 +208,9 @@ test('The frequency strip places only what lies in the searched range', () => {
   assert.equal(formatOffset(1_250_000), '+1.25 MHz');
   assert.equal(formatOffset(-2500), '-2.5 kHz');
   assert.equal(formatOffset(40), '+40 Hz');
-  assert.equal(matchCount(0, 0), '0 look-alikes found.');
-  assert.equal(matchCount(1, 1), '1 look-alike found.');
-  assert.equal(matchCount(36, 20), '36 look-alikes found. Only 20 of them are shown.');
-  assert.match(matchCount(null, 0), /unknown/);
+  assert.equal(cutNote(60, 50), 'The list shows the strongest 50 of 60.');
+  assert.equal(cutNote(50, 50), null);
+  assert.equal(cutNote(null, 0), null);
 });
 
 test('The searched drift range is shown only when a run recorded it', () => {

@@ -6,7 +6,7 @@ const PAD = 8;
 const AXIS = 30;
 const HEIGHT = 74;
 
-/** A dot above the line has the same drift; an open diamond below it has the mirrored one. */
+/** A dot above the line has the same drift; an open diamond below it has the opposite one. */
 const dot = (x: number) => (
   <>
     <line x1={x} x2={x} y1={AXIS} y2={AXIS - 12} className="stroke-scientific" />
@@ -106,7 +106,7 @@ export function FrequencyStrip({
           <svg width="12" height="12" aria-hidden>
             <path d="M6 1l5 5-5 5-5-5z" strokeWidth="1.5" className="fill-none stroke-ink" />
           </svg>
-          Mirrored drift
+          Opposite drift
         </span>
       </figcaption>
     </figure>
