@@ -151,7 +151,7 @@ def scan_observation(
             f"{full_tiles} of {len(tiles)} tiles reached the limit of "
             f"{cfg.drift_integration.max_tracks} tracks; weaker signals there may be missing."
         )
-    hits, single = _link_hits(list(regions.values()), tracks, cfg)
+    hits, single = link_hits(list(regions.values()), tracks, cfg)
     spikes = _dc_spikes(hits, n_freq)
     if spikes:
         hits = [h for h in hits if id(h) not in spikes]
@@ -178,7 +178,7 @@ def scan_observation(
     )
 
 
-def _link_hits(
+def link_hits(
     regions: list[AnomalousRegion], tracks: list[DriftTrack], cfg: DetectionPipelineConfig
 ) -> tuple[list[Hit], int]:
     """Group tile-level results into distinct signals."""
