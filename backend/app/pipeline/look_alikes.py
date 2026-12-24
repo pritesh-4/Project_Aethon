@@ -33,6 +33,8 @@ FALSE_ALARMS_PER_FILE: float = 0.01
 # Faster or slower tracks compared at each find, so that a crossing signal is not mistaken for it
 OTHER_DRIFTS: int = 32
 PADDING_CHANNELS: int = 64
+# A standing carrier can come out as 1 channel, so signals that slow are left out
+STEADY_CHANNELS: int = 1
 
 Kind = Literal["same", "mirrored"]
 ReadBand = Callable[[int, int], np.ndarray]
@@ -91,7 +93,7 @@ def find_matches(
         d
         for d in range(ceil(abs(drift) - tolerance), int(abs(drift) + tolerance) + 1)
         # A track that could just as well stand still would match every ground carrier
-        if d > tolerance
+        if d > STEADY_CHANNELS
     ]
     drifts = np.array([-d for d in reversed(wanted)] + wanted)
     if drifts.size == 0:
@@ -240,9 +242,10 @@ def search_look_alikes(
         )
 
     per_channel = grid.channel_width_hz / ((n_time - 1) * grid.step_s)
-    # Twice the uncertainty of the difference; another track is measured to half a channel
-    tolerance = round(2 * hypot(signal.drift_uncertainty_hz_per_s, per_channel / 2), 6)
-    if abs(signal.drift_hz_per_s) <= tolerance:
+    # Both drifts are rounded to channels. Such errors have a limit and do not average out, so they
+    # add up: twice the candidate's uncertainty and one channel for the other track
+    tolerance = round(2 * signal.drift_uncertainty_hz_per_s + per_channel, 6)
+    if abs(signal.drift_hz_per_s) <= 2 * hypot(signal.drift_uncertainty_hz_per_s, per_channel / 2):
         return without_result(
             "not_applicable",
             "The drift of this candidate cannot be told from zero. Every steady transmitter on the "
@@ -296,7 +299,7 @@ def search_look_alikes(
             )
             <= reach
             and abs(known.drift_hz_per_s - match_drift)
-            <= 2 * hypot(known.drift_uncertainty_hz_per_s, per_channel / 2)
+            <= 2 * known.drift_uncertainty_hz_per_s + per_channel
         ]
         return min(near)[1] if near else None
 

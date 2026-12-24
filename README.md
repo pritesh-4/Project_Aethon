@@ -112,7 +112,7 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 - `.fil` files with 1-, 2- or 4-bit samples cannot be read.
 - Uploads are limited to 100 MB and archive imports to 80 MiB.
 - The ON/OFF test reads at most the first 512 time samples of each pointing.
-- The search for related signals at other frequencies, the step that explained blc1, covers one file at a time and only signals with the same or exactly the opposite drift. It does not change the score.
+- The search for related signals at other frequencies, the step that explained blc1, covers one file at a time and only signals with the same or exactly the opposite drift. A look-alike that moves only two or three channels during the file can be missed. The search does not change the score.
 - Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth. The Analysis page shows the drift that this motion alone would cause, if the file names the telescope, the sky position and the time.
 - A short burst gets no drift rate, and a faint signal that is on for only part of the time may get none either.
 - The shape of the receiver band can still produce false signals. In files with fewer than 64 time samples, steep band edges do so often. In longer files of simulated noise, 7 or 8 of 20 with a very sharp drop at the edges had some. So did all 20 files with a narrow bump in the sensitivity, and all 20 long files with ripples in it.
