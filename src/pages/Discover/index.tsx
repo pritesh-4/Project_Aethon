@@ -171,7 +171,7 @@ function RunView({
             </h2>
             {summary && (
               <p className="text-ink-secondary">
-                Searched {summary.cells_scanned.toLocaleString('en-US')} samples in{' '}
+                Searched {summary.cells_scanned.toLocaleString('en-US')} values in{' '}
                 {summary.duration_seconds.toFixed(1)} s and found {summary.hits_found}{' '}
                 {summary.hits_found === 1 ? 'signal' : 'signals'}.
               </p>

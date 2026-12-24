@@ -32,7 +32,7 @@ function RunFacts({ run }: { run: AnalysisRun | null }) {
       <FactList
         rows={[
           ['Finished', run.completed_at ? formatUtc(run.completed_at) : 'Not recorded'],
-          ['Samples searched', count(summary.cells_scanned)],
+          ['Values searched', count(summary.cells_scanned)],
           ['Windows checked', count(summary.windows_evaluated)],
           ['Windows flagged', count(summary.windows_flagged)],
           ['Signals found', count(summary.hits_found)],
