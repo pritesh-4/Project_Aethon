@@ -98,11 +98,11 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
   },
   {
     component: 'Automatic look-alike search',
-    category: 'target',
-    categoryLabel: 'Planned',
-    scope: 'Not built',
-    evidence: '/blc1 explains the idea',
-    notes: 'The blc1 study found related signals at other frequencies by hand. AETHON does not search for them yet.',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Backend',
+    evidence: 'backend/app/pipeline/look_alikes.py',
+    notes: 'Searches the file of a candidate for other signals with the same or exactly the opposite drift. It covers one file at a time and does not change the score.',
   },
   {
     component: 'Multi-beam comparison',
