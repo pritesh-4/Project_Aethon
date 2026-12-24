@@ -207,3 +207,28 @@ def test_quoted_drift_uncertainty_covers_the_real_error(n_t: int) -> None:
         assert fit.uncertainty_hz_per_s > 0
         covered += abs(fit.drift_rate_hz_per_s - rate) <= 2 * fit.uncertainty_hz_per_s
     assert covered >= 57  # 95% within two standard errors
+
+
+@pytest.mark.parametrize("n_time", [16, 64])
+@pytest.mark.parametrize("drift", [0, 8, 20, 60])
+@pytest.mark.parametrize("height", [200.0, 2000.0, 20000.0])
+def test_very_strong_signals_keep_their_drift(n_time: int, drift: int, height: float) -> None:
+    """Regression: clipping gave a strong steady carrier with leakage a drift, or no track."""
+    rows = np.arange(n_time)
+    path = 200 + np.rint(drift * rows / (n_time - 1)).astype(int)
+    for seed in range(2):
+        data = np.random.default_rng(seed).normal(100.0, 1.0, (n_time, 488))
+        for k in range(-60, 61):
+            data[rows, path + k] += height / (1 + (np.pi * k) ** 2)
+        strongest = find_drift_tracks(data)[0]
+        assert strongest.is_lasting
+        assert abs(strongest.drift_channels - drift) <= 1
+        assert abs(strongest.start_channel - 200) <= 1
+
+
+def test_very_strong_crossing_signals_are_both_found_once() -> None:
+    data = _with_tone(5, start=200, drift=0, sigmas=400.0)
+    rows = np.arange(N_T)
+    data[rows, 180 + np.rint(40 * rows / (N_T - 1)).astype(int)] += 1500.0
+    tracks = find_drift_tracks(data)
+    assert sorted((t.start_channel, t.drift_channels) for t in tracks) == [(180, 40), (200, 0)]
