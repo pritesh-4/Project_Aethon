@@ -50,7 +50,7 @@ function Comparison({ reply }: { reply: Reply }) {
   );
 }
 
-/** Mount it with key={candidateId}. A failure stays inside this block. */
+/** Remount it for another candidate. A failure stays inside this block. */
 export function EarthMotion({ candidateId }: { candidateId: string }) {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{

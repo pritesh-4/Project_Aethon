@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 
 import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
 import { driftAxis } from '../src/lib/earthMotion.ts';
+import { formatOffset, matchCount, stripPosition } from '../src/lib/lookAlikes.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
 import { sortRows } from '../src/lib/sort.ts';
 import { flattenBand, profiles } from '../src/lib/spectrogram.ts';
 import { candidatesCsv } from '../src/pages/Candidates/csv.ts';
-import { EarthMotionSchema, type Candidate } from '../src/types/schemas.ts';
+import { EarthMotionSchema, LookAlikesSchema, type Candidate } from '../src/types/schemas.ts';
 
 const near = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not near ${expected}`);
@@ -163,4 +164,46 @@ test('The drift axis always holds zero and the expected drift', () => {
 
   const still = driftAxis(0, 0, null);
   assert.ok(still.min < 0 && still.max > 0);
+});
+
+test('A look-alike reply keeps an unsearched count null and refuses an unknown kind', () => {
+  const reply = {
+    candidate_id: 'cand_1',
+    status: 'not_applicable',
+    drift_rate_hz_per_s: 0,
+    tolerance_hz_per_s: null,
+    searched_from_hz: null,
+    searched_to_hz: null,
+    total_matches: null,
+    matches: [],
+    explanation: 'No measurable drift.',
+  };
+  assert.equal(LookAlikesSchema.parse(reply).total_matches, null);
+  const match = {
+    frequency_hz: 1.4e9,
+    offset_hz: -5,
+    drift_rate_hz_per_s: 0.2,
+    kind: 'harmonic',
+    integrated_snr: 12,
+    candidate_id: null,
+  };
+  assert.equal(LookAlikesSchema.safeParse({ ...reply, matches: [match] }).success, false);
+  assert.equal(
+    LookAlikesSchema.safeParse({ ...reply, matches: [{ ...match, kind: 'mirrored' }] }).success,
+    true
+  );
+});
+
+test('The frequency strip places only what lies in the searched range', () => {
+  assert.equal(stripPosition(150, 100, 200), 0.5);
+  assert.equal(stripPosition(200, 100, 200), 1);
+  assert.equal(stripPosition(201, 100, 200), null);
+  assert.equal(stripPosition(100, 100, 100), null);
+  assert.equal(formatOffset(1_250_000), '+1.25 MHz');
+  assert.equal(formatOffset(-2500), '-2.5 kHz');
+  assert.equal(formatOffset(40), '+40 Hz');
+  assert.equal(matchCount(0, 0), '0 look-alikes found.');
+  assert.equal(matchCount(1, 1), '1 look-alike found.');
+  assert.equal(matchCount(36, 20), '36 look-alikes found. Only 20 of them are shown.');
+  assert.match(matchCount(null, 0), /unknown/);
 });

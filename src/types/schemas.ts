@@ -452,6 +452,30 @@ export const EarthMotionSchema = z.object({
 });
 export type EarthMotion = z.infer<typeof EarthMotionSchema>;
 
+/** A signal elsewhere in the same file that drifts like the candidate, or the opposite way. */
+export const LookAlikeSchema = z.object({
+  frequency_hz: z.number(),
+  offset_hz: z.number(),
+  drift_rate_hz_per_s: z.number(),
+  kind: z.enum(['same', 'mirrored']),
+  integrated_snr: z.number(),
+  candidate_id: z.string().nullable(),
+});
+export type LookAlike = z.infer<typeof LookAlikeSchema>;
+
+export const LookAlikesSchema = z.object({
+  candidate_id: z.string(),
+  status: z.enum(['searched', 'not_applicable', 'unavailable']),
+  drift_rate_hz_per_s: z.number().nullable(),
+  tolerance_hz_per_s: z.number().nullable(),
+  searched_from_hz: z.number().nullable(),
+  searched_to_hz: z.number().nullable(),
+  total_matches: z.number().nullable(),
+  matches: z.array(LookAlikeSchema),
+  explanation: z.string(),
+});
+export type LookAlikes = z.infer<typeof LookAlikesSchema>;
+
 export const CadencePointingSchema = z.object({
   observation_id: z.string(),
   pointing_type: z.enum(['ON', 'OFF']),
