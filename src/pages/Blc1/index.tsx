@@ -130,8 +130,8 @@ const sectionsOf = (data: Blc1Walkthrough): ReaderSection[] => [
         </li>
         <li>Its interference rules, applied to the blc1 frequency: {data.band_rule}</li>
         <li>
-          It does not search for look-alikes at other frequencies by itself. That step still needs a
-          person.
+          On request, it searches the file of a candidate for other signals with the same or exactly
+          the opposite drift. A person judges what it finds, and the score does not change.
         </li>
       </ul>
     ),

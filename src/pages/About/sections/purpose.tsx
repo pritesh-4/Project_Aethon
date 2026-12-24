@@ -41,7 +41,7 @@ const OBJECTIVES: { title: string; desc: string; status: string; kind: 'done' | 
   },
   {
     title: 'Recognise interference',
-    desc: 'Rules, drift and the ON/OFF test work. Multi-beam comparison and a look-alike search are missing.',
+    desc: 'Rules, drift, the ON/OFF test and a look-alike search within one file work. Multi-beam comparison is missing.',
     status: 'Partly done',
     kind: 'planned',
   },

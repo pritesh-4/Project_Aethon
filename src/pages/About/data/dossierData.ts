@@ -97,12 +97,12 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     notes: 'Sorts small synthetic tiles into five shapes. No observation is ever passed to it.',
   },
   {
-    component: 'Automatic look-alike search',
-    category: 'target',
-    categoryLabel: 'Planned',
-    scope: 'Not built',
-    evidence: '/blc1 explains the idea',
-    notes: 'The blc1 study found related signals at other frequencies by hand. AETHON does not search for them yet.',
+    component: 'Look-alike search within one file',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Backend and /analysis',
+    evidence: 'backend/app/pipeline/look_alikes.py',
+    notes: 'On request, searches the file of a candidate for other signals with the same or exactly the opposite drift. It covers one file at a time and does not change the score.',
   },
   {
     component: 'Multi-beam comparison',

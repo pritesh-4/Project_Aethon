@@ -23,6 +23,7 @@ import { useUrlState } from '@/lib/useUrlState.ts';
 import type { ApiErrorPayload, Candidate, ObservationRecordResponse } from '@/types/schemas.ts';
 
 import { EarthMotion } from './components/EarthMotion.tsx';
+import { LookAlikes } from './components/LookAlikes.tsx';
 import { ScientificCaution } from './components/ScientificCaution.tsx';
 import { stageContent, STAGES, type StageId } from './stages.ts';
 
@@ -206,7 +207,13 @@ export default function AnalysisPage() {
               </p>
             ))}
             {current === 'interference' && candidate && (
-              <EarthMotion key={candidate.candidate_id} candidateId={candidate.candidate_id} />
+              <div key={candidate.candidate_id} className="space-y-3">
+                <EarthMotion candidateId={candidate.candidate_id} />
+                <LookAlikes
+                  candidateId={candidate.candidate_id}
+                  candidateHz={facts?.frequencyMHz == null ? null : facts.frequencyMHz * 1e6}
+                />
+              </div>
             )}
           </div>
         ) : (

@@ -5,7 +5,7 @@ telescope accelerates: the Earth turns and moves around the Sun.
 """
 
 import re
-from math import hypot, radians
+from math import ceil, floor, hypot, log10, radians
 from typing import Literal
 
 import astropy.units as u
@@ -183,20 +183,20 @@ def _compare(motion: EarthMotion, expected: float, frequency_hz: float) -> tuple
     expected_error = frequency_hz * 0.04 / c.value * POSITION_ERROR_RAD
     limit = 2 * hypot(motion.measured_uncertainty_hz_per_s or resolution / 2, expected_error)
     prediction = (
-        f"The Earth's motion alone would give a distant source a drift of {expected:+.3f} Hz/s."
+        f"The Earth's motion alone would give a distant source a drift of {_signed(expected)} Hz/s."
     )
 
     if measured is not None and abs(measured - expected) > limit:
         return "different", (
-            f"{prediction} The measured drift, {measured:+.3f} Hz/s, differs by more than the "
+            f"{prediction} The measured drift, {_signed(measured)} Hz/s, differs by more than the "
             f"{limit:.2g} Hz/s that the uncertainty allows. This does not rule a source out: a "
             "transmitter can move or change its own frequency."
         )
     if abs(expected) <= max(limit, resolution):
         return "not_resolvable", (
             f"{prediction} This observation cannot tell that apart from no drift at all: a drift "
-            f"must be larger than about {max(limit, resolution):.2g} Hz/s to show here. A longer "
-            "observation or narrower channels would be needed."
+            f"must be larger than about {_round_up(max(limit, resolution)):g} Hz/s to show here. A "
+            "longer observation or narrower channels would be needed."
         )
     if measured is None:
         return "not_measured", (
@@ -204,10 +204,20 @@ def _compare(motion: EarthMotion, expected: float, frequency_hz: float) -> tuple
             "compare it with."
         )
     return "consistent", (
-        f"{prediction} The measured drift, {measured:+.3f} Hz/s, agrees with it within the "
+        f"{prediction} The measured drift, {_signed(measured)} Hz/s, agrees with it within the "
         f"uncertainty of {limit:.2g} Hz/s. This is not evidence for an extraterrestrial origin: "
         "interference can drift at the same rate by chance."
     )
+
+
+def _signed(rate: float) -> str:
+    return f"{rate:+.3f}" if round(rate, 3) else "0"
+
+
+def _round_up(value: float) -> float:
+    """Two digits, never below the value, so that the text cannot contradict the comparison."""
+    digits = 1 - floor(log10(value))
+    return float(round(ceil(value * 10**digits) / 10**digits, digits))
 
 
 def _join(items: list[str]) -> str:

@@ -207,14 +207,14 @@ def run_cadence(
         )
         for r in records
     ]
-    grids = {r.id: _grid(r) for r in records}
+    grids = {r.id: pointing_grid(r) for r in records}
     cadence_id = f"cad_{uuid.uuid4().hex[:12]}"
     report = CadenceReport(cadence_id=cadence_id, pointings=pointings, comparisons=[])
 
     for observation_id in (r.id for r in records if r.id in on_ids):
         candidates, _ = candidate_service.list_candidates(observation_id=observation_id, limit=1000)
         for candidate in candidates:
-            signal = _signal(candidate, grids[observation_id])
+            signal = measured_signal(candidate, grids[observation_id])
             if isinstance(signal, str):
                 report.not_compared[candidate.candidate_id] = signal
                 continue
@@ -290,7 +290,8 @@ def _load(
     return sorted(records, key=lambda r: r.metadata.start_mjd or 0.0)
 
 
-def _grid(record: ObservationRecordInternal) -> PointingGrid:
+def pointing_grid(record: ObservationRecordInternal) -> PointingGrid:
+    """Axes of an observation; a step that the file does not give is 0."""
     m = record.metadata
     n_freq = m.channel_count or 0
     first = (m.frequency_reference_mhz or 0.0) * 1e6
@@ -320,7 +321,7 @@ def latest_drift(candidate: Candidate) -> dict[str, Any] | None:
     return drift
 
 
-def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
+def measured_signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
     """The drift track last measured in the candidate's own pointing, or why there is none."""
     no_track = "It has no measured drift track; a short burst cannot be expected to repeat."
     coords = candidate.physical_coordinates

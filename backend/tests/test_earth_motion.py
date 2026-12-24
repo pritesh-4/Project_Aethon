@@ -162,12 +162,15 @@ def test_other_drifts_are_different(motion: Candidate) -> None:
         reply = motion(drift)
         assert reply["comparison"] == "different"
         assert "does not rule a source out" in reply["explanation"]
+        assert "+0.000" not in reply["explanation"]
 
 
 def test_short_observation_cannot_tell(motion: Candidate) -> None:
     reply = motion(0.0, n_time=16)
     assert reply["comparison"] == "not_resolvable"
     assert reply["resolution_hz_per_s"] == pytest.approx(2.0 / 16)
+    shown = float(reply["explanation"].split("larger than about ")[1].split()[0])
+    assert shown >= abs(reply["expected_drift_hz_per_s"])
     # Even there, a fast drift is clearly not the Earth's
     assert motion(3.0, n_time=16)["comparison"] == "different"
 

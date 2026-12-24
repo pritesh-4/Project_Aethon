@@ -13,6 +13,7 @@ import {
   Blc1WalkthroughSchema,
   CadenceReportSchema,
   EarthMotionSchema,
+  LookAlikesSchema,
   CandidateListResponseSchema,
   CandidateResponseSchema,
   DemoLoadResponseSchema,
@@ -32,6 +33,7 @@ import type {
   Blc1Walkthrough,
   CadenceReport,
   EarthMotion,
+  LookAlikes,
   RunConfigRequest,
   ApiErrorPayload,
   HealthStatus,
@@ -555,6 +557,15 @@ export async function getEarthMotion(candidateId: string): Promise<EarthMotion> 
   return validated(EarthMotionSchema, response);
 }
 
+/** Reads the whole file, so it gets as long as a comparison of observations. */
+export async function getLookAlikes(candidateId: string): Promise<LookAlikes> {
+  const response = await apiClient.get(
+    `/candidates/${encodeURIComponent(candidateId)}/look-alikes`,
+    { timeout: 5 * 60 * 1000 }
+  );
+  return validated(LookAlikesSchema, response);
+}
+
 /** Looks for every candidate of the ON observations in all others and re-scores it. */
 export async function compareCadence(onIds: string[], offIds: string[]): Promise<CadenceReport> {
   const response = await apiClient.post(
@@ -699,6 +710,7 @@ export const api = {
   getCandidates,
   getCandidate,
   getEarthMotion,
+  getLookAlikes,
   downloadCandidatePdf,
   reviewCandidate,
   compareCadence,

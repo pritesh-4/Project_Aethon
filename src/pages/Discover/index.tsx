@@ -22,7 +22,7 @@ import {
   nameOf,
 } from '@/lib/observations.ts';
 import { useFreshRecords } from '@/lib/records.ts';
-import { stageOf } from '@/lib/runs.ts';
+import { searchedDrift, stageOf } from '@/lib/runs.ts';
 import { useAnalysisRun, type AnalysisRunState } from '@/lib/useAnalysisRun.ts';
 import { useUrlState } from '@/lib/useUrlState.ts';
 import type { ObservationRecordResponse } from '@/types/schemas.ts';
@@ -157,6 +157,7 @@ function RunView({
   const stage = stageOf(run, isActive);
   const isComplete = stage === 'complete';
   const summary = run?.results_summary;
+  const drift = summary && searchedDrift(summary);
   const selected = candidates.find((c) => c.candidate_id === candidateId) ?? candidates[0] ?? null;
 
   return (
@@ -174,6 +175,8 @@ function RunView({
                 Searched {summary.cells_scanned.toLocaleString('en-US')} values in{' '}
                 {summary.duration_seconds.toFixed(1)} s and found {summary.hits_found}{' '}
                 {summary.hits_found === 1 ? 'signal' : 'signals'}.
+                {drift &&
+                  ` Drifts up to ${drift.max} were searched, at full strength up to ${drift.fullStrength}.`}
               </p>
             )}
           </div>
