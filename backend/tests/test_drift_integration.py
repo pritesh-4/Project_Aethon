@@ -4,6 +4,9 @@ import numpy as np
 import pytest
 
 from app.analysis.service import AnalysisService
+from app.detection.config import DetectionPipelineConfig
+from app.detection.service import DetectionService
+from app.pipeline.scan import Hit, link_hits, plan_tiles
 from app.processing.dedoppler import DriftIntegrationConfig, find_drift_tracks
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 
@@ -232,3 +235,40 @@ def test_very_strong_crossing_signals_are_both_found_once() -> None:
     data[rows, 180 + np.rint(40 * rows / (N_T - 1)).astype(int)] += 1500.0
     tracks = find_drift_tracks(data)
     assert sorted((t.start_channel, t.drift_channels) for t in tracks) == [(180, 40), (200, 0)]
+
+
+def _steep_edge_hits(data: np.ndarray) -> list[Hit]:
+    gain = 1.0 - 0.95 * np.linspace(-1.0, 1.0, data.shape[1]) ** 8
+    config = DetectionPipelineConfig(merge_overlapping_regions=False)
+    result = DetectionService().analyze_array(data * gain, "edges", config=config)
+    return link_hits(result.anomalous_regions, result.tracks, config)[0]
+
+
+def test_steep_band_edges_are_not_hits_but_signals_there_are() -> None:
+    """Regression: 32 of 40 noise files with steep edges had hits in their outer channels."""
+    found = 0
+    for seed in range(8):
+        data = np.random.default_rng(seed).normal(100.0, 5.0, (64, 1024))
+        assert _steep_edge_hits(data) == []
+        burst = data.copy()
+        burst[4:10, 20:35] += 20.0  # 4 sigma
+        found += any(h.region["freq_start"] < 35 for h in _steep_edge_hits(burst))
+        # Still dimmer than the middle of the band, but it switches on
+        data[32:, 8:48] += 20.0
+        assert any(h.region["freq_start"] < 48 for h in _steep_edge_hits(data))
+    assert found >= 6
+
+
+def test_short_files_keep_faint_signals_at_the_band_edges() -> None:
+    """With 16 rows the edge rule would drop most of these, so it must not decide there."""
+    found = 0
+    for seed in range(20):
+        data = np.random.default_rng(seed).normal(100.0, 5.0, (16, 1024))
+        data[:, 20:40] += 10.0  # 2 sigma
+        found += any(h.region["freq_start"] < 40 for h in _steep_edge_hits(data))
+    assert found >= 10
+
+
+def test_the_last_tile_of_a_long_file_is_as_long_as_the_others() -> None:
+    tiles = plan_tiles(520, 256, 250_000, DetectionPipelineConfig())
+    assert {t1 - t0 for t0, t1, _, _ in tiles} == {512}
