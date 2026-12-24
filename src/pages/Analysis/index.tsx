@@ -22,6 +22,7 @@ import { useRecords } from '@/lib/records.ts';
 import { useUrlState } from '@/lib/useUrlState.ts';
 import type { ApiErrorPayload, Candidate, ObservationRecordResponse } from '@/types/schemas.ts';
 
+import { EarthMotion } from './components/EarthMotion.tsx';
 import { ScientificCaution } from './components/ScientificCaution.tsx';
 import { stageContent, STAGES, type StageId } from './stages.ts';
 
@@ -204,6 +205,9 @@ export default function AnalysisPage() {
                 {note}
               </p>
             ))}
+            {current === 'interference' && candidate && (
+              <EarthMotion key={candidate.candidate_id} candidateId={candidate.candidate_id} />
+            )}
           </div>
         ) : (
           <p className="text-ink-secondary">

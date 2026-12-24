@@ -110,7 +110,7 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 - Uploads are limited to 100 MB and archive imports to 80 MiB.
 - The ON/OFF test reads at most the first 512 time samples of each pointing.
 - AETHON does not search for related signals at other frequencies. That is the step that explained blc1.
-- Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth.
+- Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth. The Analysis page shows the drift that this motion alone would cause, if the file names the telescope, the sky position and the time.
 - A short burst gets no drift rate, and a faint signal that is on for only part of the time may get none either.
 - Very steep band edges can produce false signals.
 - The score weights are a judgement, not a calibration.
