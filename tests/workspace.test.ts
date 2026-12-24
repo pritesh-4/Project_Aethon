@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
 import { sortRows } from '../src/lib/sort.ts';
@@ -115,4 +116,10 @@ test('A second save for the same record is dropped until the first one ends', as
   assert.equal(calls, 2, 'a failed save does not block the next one');
   finish();
   await again;
+});
+
+test('ON/OFF roles survive the address, and equal roles read the same', () => {
+  assert.deepEqual(rolesFromUrl('b,a', 'c'), { b: 'ON', a: 'ON', c: 'OFF' });
+  assert.deepEqual(rolesToUrl({ b: 'ON', c: 'OFF', a: 'ON' }), { on: 'a,b', off: 'c' });
+  assert.deepEqual(rolesFromUrl('', ''), {});
 });
