@@ -190,3 +190,20 @@ def test_a_burst_has_no_measured_drift() -> None:
     assert fit.drift_rate_hz_per_s is None
     assert fit.drift_rate_index_slope is None
     assert fit.uncertainty_hz_per_s is None
+
+
+@pytest.mark.parametrize("n_t", [16, 64])
+def test_quoted_drift_uncertainty_covers_the_real_error(n_t: int) -> None:
+    """Regression: a slow drift that stayed in few channels was quoted as exact."""
+    rows, width_hz, covered = np.arange(n_t), 3.0, 0
+    axes = TimeAxisModel(n_t, 1.0), FrequencyAxisModel(256, 1.42e9, width_hz)
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        rate, start = rng.uniform(-0.2, 0.2), 100 + rng.uniform(-0.5, 0.5)
+        data = rng.normal(0.0, 1.0, (n_t, 256))
+        data[rows, np.rint(start + rate * rows / width_hz).astype(int)] += 12.0
+        fit = AnalysisService().analyze_array(data, "slow", *axes).drift_estimate
+        assert fit.drift_rate_hz_per_s is not None and fit.uncertainty_hz_per_s is not None
+        assert fit.uncertainty_hz_per_s > 0
+        covered += abs(fit.drift_rate_hz_per_s - rate) <= 2 * fit.uncertainty_hz_per_s
+    assert covered >= 57  # 95% within two standard errors

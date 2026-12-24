@@ -9,6 +9,7 @@ from app.analysis.schemas import DriftFitResult, FrequencyTrajectory
 def estimate_linear_drift(
     trajectory: FrequencyTrajectory,
     config: DriftEstimationConfig | None = None,
+    channel_width_hz: float | None = None,
 ) -> DriftFitResult:
     """Estimate linear frequency drift rate and standard error from a FrequencyTrajectory.
 
@@ -18,6 +19,7 @@ def estimate_linear_drift(
     Args:
         trajectory: FrequencyTrajectory containing per-time points.
         config: DriftEstimationConfig specifying minimum required points and method.
+        channel_width_hz: Frequency resolution, which limits how well any drift can be known.
 
     Returns:
         DriftFitResult: Fitted drift rate, standard error uncertainty, and quality diagnostics.
@@ -129,6 +131,11 @@ def estimate_linear_drift(
     if degrees_of_freedom > 0:
         residual_variance = ss_res / degrees_of_freedom
         slope_std_err = float(np.sqrt(max(0.0, residual_variance / t_denom)))
+        if channel_width_hz is not None:
+            # Points sit on channel centres, so a slow drift can fit a line with no scatter at all
+            # and still be off by half a channel from end to end
+            resolution = 0.5 * abs(channel_width_hz) / float(np.ptp(t_s))
+            slope_std_err = max(slope_std_err, resolution)
         residual_std = float(np.sqrt(residual_variance))
     else:
         slope_std_err = None

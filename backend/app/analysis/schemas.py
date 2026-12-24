@@ -67,7 +67,7 @@ class DriftFitResult(BaseModel):
     )
     uncertainty_hz_per_s: float | None = Field(
         default=None,
-        description="1-sigma analytical standard error of the fitted slope in Hz/s",
+        description="Slope error in Hz/s, at least half a channel over the time span",
     )
     r_squared: float | None = Field(
         default=None,

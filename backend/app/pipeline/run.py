@@ -173,6 +173,7 @@ def save_hit(
             candidate_id=run_id or observation_id,
             frequency_hz=frequency,
             drift_rate_hz_per_s=analysis.drift_estimate.drift_rate_hz_per_s if hit.track else None,
+            drift_uncertainty_hz_per_s=analysis.drift_estimate.uncertainty_hz_per_s,
             bandwidth_hz=coordinates.get("bandwidth_hz"),
             duration_s=coordinates.get("duration_s"),
             associated_carrier_frequencies_hz=others

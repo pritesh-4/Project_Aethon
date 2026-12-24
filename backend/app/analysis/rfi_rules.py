@@ -56,6 +56,8 @@ KNOWN_TERRESTRIAL_BANDS_HZ: list[dict[str, Any]] = [
     },
 ]
 
+ZERO_DRIFT_LIMIT_HZ_PER_S: float = 0.01
+
 
 class RFIRuleMatch(BaseModel):
     """Specific RFI rule evaluation finding."""
@@ -102,6 +104,7 @@ def evaluate_terrestrial_rfi_rules(
     duration_s: float | None = None,
     associated_carrier_frequencies_hz: list[float] | None = None,
     max_harmonic_delta_hz: float = 250.0,
+    drift_uncertainty_hz_per_s: float | None = None,
 ) -> RFIEvaluationResult:
     """Evaluate candidate measurements against physical and empirical terrestrial RFI rules.
 
@@ -113,6 +116,8 @@ def evaluate_terrestrial_rfi_rules(
         duration_s: Total observed duration in seconds.
         associated_carrier_frequencies_hz: Optional list of other carriers detected concurrently.
         max_harmonic_delta_hz: Maximum offset in Hz to match a clock harmonic.
+        drift_uncertainty_hz_per_s: Error of the drift rate. The zero-drift rule needs it: without
+            it, or with a large one, a small rate does not show that the drift is zero.
 
     Returns:
         RFIEvaluationResult: Detailed findings with explainable disposition rationale.
@@ -170,7 +175,12 @@ def evaluate_terrestrial_rfi_rules(
     # Note: Avoid treating zero drift alone as proof of terrestrial origin!
     if drift_rate_hz_per_s is not None:
         abs_drift = abs(drift_rate_hz_per_s)
-        if abs_drift < 0.01:
+        error = drift_uncertainty_hz_per_s
+        if (
+            abs_drift < ZERO_DRIFT_LIMIT_HZ_PER_S
+            and error is not None
+            and error <= ZERO_DRIFT_LIMIT_HZ_PER_S
+        ):
             dur_text = f" over {duration_s:.1f} s" if duration_s else ""
             rule_matches.append(
                 RFIRuleMatch(
@@ -191,16 +201,28 @@ def evaluate_terrestrial_rfi_rules(
             )
             explanations.append(rule_matches[-1].rationale)
         else:
+            measured = f"{drift_rate_hz_per_s:+.4f} Hz/s"
+            if error is None and abs_drift < ZERO_DRIFT_LIMIT_HZ_PER_S:
+                rationale = (
+                    f"The drift rate ({measured}) has no known uncertainty, so it cannot be "
+                    "told apart from zero and the zero-drift rule was not applied."
+                )
+                explanations.append(rationale)
+            elif error is not None and abs_drift <= max(error, ZERO_DRIFT_LIMIT_HZ_PER_S):
+                rationale = (
+                    f"The drift rate ({measured}, uncertainty {error:.2g} Hz/s) cannot be told "
+                    "apart from zero, but it is not measured well enough to call it zero either."
+                )
+                explanations.append(rationale)
+            else:
+                rationale = f"Measured drift rate ({measured}) is non-zero in topocentric frame."
             rule_matches.append(
                 RFIRuleMatch(
                     rule_id="RULE_ZERO_TOPOCENTRIC_DRIFT",
                     rule_name="Zero Topocentric Drift",
                     is_matched=False,
                     confidence=0.0,
-                    rationale=(
-                        f"Measured drift rate ({drift_rate_hz_per_s:+.4f} Hz/s) "
-                        "is non-zero in topocentric frame."
-                    ),
+                    rationale=rationale,
                 )
             )
     else:

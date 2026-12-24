@@ -150,6 +150,7 @@ class AnalysisService:
         drift_estimate = estimate_linear_drift(
             trajectory=trajectory,
             config=cfg.drift_estimation,
+            channel_width_hz=frequency_axis.channel_spacing_hz,
         )
         if track is None:
             drift_estimate = _no_drift(drift_estimate)
