@@ -683,7 +683,10 @@ export async function getDemoSamples(): Promise<DemoSampleInfo[]> {
  */
 export async function loadDemoSample(sampleId: string): Promise<DemoLoadResponse> {
   const response = await apiClient.post(
-    `/public-datasets/demo-samples/${encodeURIComponent(sampleId)}/load`
+    `/public-datasets/demo-samples/${encodeURIComponent(sampleId)}/load`,
+    null,
+    // A small server takes longer to generate a set of several files
+    { timeout: FILE_TRANSFER_TIMEOUT_MS }
   );
   return validated(DemoLoadResponseSchema, response);
 }

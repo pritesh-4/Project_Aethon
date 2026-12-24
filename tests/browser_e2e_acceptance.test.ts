@@ -287,6 +287,51 @@ test.describe('AETHON Full-Stack Browser E2E Acceptance', () => {
     }
   });
 
+  test('Journey J: simulated ON/OFF set -> guide through all five steps', async (t: TestContext) => {
+    if (skipIfSetupFailed(t)) return;
+    assert.ok(browser, 'Browser must be initialized');
+    if (!browser) return;
+    const page: Page = await browser.newPage();
+    page.setDefaultTimeout(60000);
+    try {
+      await page.goto(`${FRONTEND_URL}/discover`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Load the set and start the guide' }).click();
+      const guide = page.getByRole('region', { name: 'Guide' });
+      const next = guide.getByRole('link', { name: 'Next' });
+      await guide.getByText('Guide, step 1 of 5').waitFor();
+      assert.equal(await guide.getByText('Synthetic', { exact: true }).count(), 1);
+      await next.click(); // appears when the three searches are done
+
+      await guide.getByText('Guide, step 2 of 5').waitFor();
+      await page.getByRole('button', { name: 'Compare pointings' }).click();
+      await page.getByText('15 candidates compared').waitFor();
+      assert.equal(await page.getByText('Also off target', { exact: true }).count(), 3);
+      await next.click();
+
+      await guide.getByText('Guide, step 3 of 5').waitFor();
+      await page.getByText('agrees with it within the uncertainty').waitFor();
+      await page.getByRole('button', { name: 'Search this file' }).click();
+      await page.getByRole('button', { name: 'Search again' }).waitFor();
+      assert.equal(await page.getByText('opposite', { exact: true }).count(), 0);
+      await next.click();
+
+      await guide.getByText('Guide, step 4 of 5').waitFor();
+      await page.getByRole('button', { name: 'Search this file' }).click();
+      await page.getByText('opposite', { exact: true }).waitFor();
+      await page.getByText('same', { exact: true }).waitFor();
+      await next.click();
+
+      await guide.getByText('Guide, step 5 of 5').waitFor();
+      await guide.getByText(/The score of signal C stays high, at \d+\.\d/).waitFor();
+      await page.getByRole('heading', { name: 'Decision', exact: true }).waitFor();
+      await page.reload();
+      await guide.getByRole('link', { name: 'Finish' }).click();
+      await guide.waitFor({ state: 'detached' });
+    } finally {
+      await page.close();
+    }
+  });
+
   test('Journey H: landing story -> footer -> open the app', async (t: TestContext) => {
     if (skipIfSetupFailed(t)) return;
     assert.ok(browser, 'Browser must be initialized');

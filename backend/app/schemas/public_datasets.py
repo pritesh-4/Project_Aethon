@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.observations import ObservationRecordResponse
@@ -131,6 +133,13 @@ class PublicDatasetImportResponse(BaseModel):
     message: str = Field(..., description="User-facing summary message")
 
 
+class DemoSignal(BaseModel):
+    """A signal that the guided path of a simulated sample talks about."""
+
+    label: str
+    frequency_mhz: float = Field(..., description="In the middle of the first ON file")
+
+
 class DemoSampleInfo(BaseModel):
     """Metadata describing a ready-to-use demo observation preset."""
 
@@ -147,7 +156,8 @@ class DemoSampleInfo(BaseModel):
     seed: int | None = Field(
         default=None, description="Reproducible random generator seed if synthetic"
     )
-    file_size_bytes: int = Field(..., description="Preset observation file size in bytes")
+    file_size_bytes: int = Field(..., description="Size of the sample in bytes, all files")
+    file_count: int = Field(default=1, description="Observations that the sample stores")
     channel_count: int = Field(..., description="Frequency channel resolution")
     time_sample_count: int = Field(..., description="Time integration steps")
     frequency_mhz: float = Field(..., description="Reference center frequency in MHz")
@@ -156,6 +166,9 @@ class DemoSampleInfo(BaseModel):
         default=None, description="Official upstream repository URL if real data"
     )
     provenance_note: str = Field(..., description="Data provenance and attribution statement")
+    signals: list[DemoSignal] = Field(
+        default_factory=list, description="Planted signals; for the guide, never for the analysis"
+    )
 
 
 class DemoLoadRequest(BaseModel):
@@ -163,8 +176,15 @@ class DemoLoadRequest(BaseModel):
 
     sample_id: str = Field(
         default="synthetic-drifting-beacon",
-        description="Demo sample preset ID ('synthetic-drifting-beacon' or 'real-gbt-hip35136')",
+        description="Demo sample preset ID, as listed by GET /demo-samples",
     )
+
+
+class DemoPointing(BaseModel):
+    """One file of an ON/OFF sample."""
+
+    role: Literal["ON", "OFF"]
+    observation: ObservationRecordResponse
 
 
 class DemoLoadResponse(BaseModel):
@@ -173,11 +193,14 @@ class DemoLoadResponse(BaseModel):
     sample_id: str = Field(..., description="Loaded demo sample preset identifier")
     observation: ObservationRecordResponse = Field(
         ...,
-        description="Persisted observation record created by the production ingestion pathway",
+        description="The stored observation; the first ON pointing of an ON/OFF set",
     )
     is_duplicate: bool = Field(
         ...,
-        description="True if matching observation already existed in repository (reused safely)",
+        description="True if every file was already stored; stored files are reused",
+    )
+    pointings: list[DemoPointing] = Field(
+        default_factory=list, description="All files of an ON/OFF set in time order"
     )
     is_synthetic: bool = Field(..., description="Whether observation data is synthetic")
     duration_seconds: float = Field(..., description="Elapsed time to generate/load and persist")

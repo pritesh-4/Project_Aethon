@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
 import { driftAxis } from '../src/lib/earthMotion.ts';
+import { guideCandidate, guideFiles, guidePath, searchState } from '../src/lib/guide.ts';
 import { cutNote, formatOffset, stripPosition } from '../src/lib/lookAlikes.ts';
 import { searchedDrift } from '../src/lib/runs.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
@@ -14,7 +15,10 @@ import {
   EarthMotionSchema,
   LookAlikesSchema,
   RunSummarySchema,
+  type AnalysisRun,
   type Candidate,
+  type DemoSampleInfo,
+  type ObservationRecordResponse,
 } from '../src/types/schemas.ts';
 
 const near = (actual: number, expected: number, tolerance: number) =>
@@ -231,4 +235,76 @@ test('The searched drift range is shown only when a run recorded it', () => {
   const empty = RunSummarySchema.parse({ ...summary, drift_range_searched: null });
   assert.equal(searchedDrift(empty), null);
   assert.equal(searchedDrift(RunSummarySchema.parse(summary)), null);
+});
+
+const setFiles = [1, 2, 3, 4, 5, 6].map(
+  (n) =>
+    ({
+      id: `o${n}`,
+      original_filename: `synthetic_on_off_set_${n}_${n % 2 ? 'on' : 'off'}.fil`,
+      is_synthetic: true,
+    }) as ObservationRecordResponse
+);
+const runOf = (id: string, status: string, extra = {}) =>
+  ({ observation_id: id, status, progress_fraction: 0, ...extra }) as AnalysisRun;
+
+test('The guide finds the files of its set and says how many are gone', () => {
+  const files = guideFiles([...setFiles].reverse());
+  assert.deepEqual(
+    [files.on.map((o) => o.id), files.off.map((o) => o.id)],
+    [
+      ['o1', 'o3', 'o5'],
+      ['o2', 'o4', 'o6'],
+    ]
+  );
+  assert.equal(files.missing, 0);
+  const none = { a: null, c: null };
+  assert.equal(guidePath(1, files, none), '/observatory?id=o1&guide=1');
+  assert.equal(guidePath(2, files, none), '/cadence?on=o1%2Co3%2Co5&off=o2%2Co4%2Co6&guide=2');
+  assert.equal(guidePath(3, files, none), null, 'signal A does not exist yet');
+  const damaged = guideFiles(setFiles.slice(1));
+  assert.equal(damaged.missing, 1);
+  assert.equal(guidePath(1, damaged, none), null);
+  const uploaded = setFiles.map((o) => ({ ...o, is_synthetic: false }));
+  assert.equal(guideFiles(uploaded).missing, 6, 'a real file with this name is not the set');
+});
+
+test('The guide reports waiting, running, failed and finished searches', () => {
+  const { on } = guideFiles(setFiles);
+  assert.deepEqual(searchState(on, []), { state: 'open', count: 3 });
+  const done = runOf('o1', 'completed', { results_summary: {} });
+  assert.deepEqual(
+    searchState(on, [
+      runOf('o5', 'pending'),
+      runOf('o3', 'running', { progress_fraction: 0.456 }),
+      done,
+    ]),
+    { state: 'active', file: 2, percent: 46 }
+  );
+  const failed = runOf('o3', 'failed', { error_message: 'Disk full.' });
+  assert.deepEqual(searchState(on, [failed, done]), {
+    state: 'failed',
+    file: 2,
+    reason: 'Disk full.',
+  });
+  const analysed = on.map((o) => ({ ...o, last_analyzed_at: '2026-01-01T00:00:00Z' }));
+  assert.deepEqual(searchState(analysed, [failed]), { state: 'done' }, 'earlier results count');
+});
+
+test('The guide finds a signal in the first file only, near its frequency', () => {
+  const sample = { signals: [{ label: 'C', frequency_mhz: 1476.2373 }] } as DemoSampleInfo;
+  const candidate = (id: string, observation: string, hz: unknown) =>
+    ({
+      candidate_id: id,
+      source_observation_ids: [observation],
+      physical_coordinates: { freq_center_hz: hz },
+    }) as unknown as Candidate;
+  const found = guideCandidate('C', sample, setFiles[0], [
+    candidate('other-file', 'o3', 1476_237_300),
+    candidate('no-frequency', 'o1', undefined),
+    candidate('look-alike', 'o1', 1476_260_500),
+    candidate('c', 'o1', 1476_237_310),
+  ]);
+  assert.equal(found?.candidate_id, 'c');
+  assert.equal(guideCandidate('A', sample, setFiles[0], []), null);
 });

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.datasets.demo import (
+    ON_OFF_SET_ID,
     REAL_GBT_FIXTURE_PATH,
     REAL_GBT_MANIFEST_PATH,
     REAL_GBT_SAMPLE_ID,
@@ -102,16 +103,13 @@ def test_real_gbt_fixture_and_manifest_integrity() -> None:
 
 
 def test_list_demo_samples_api(client: TestClient) -> None:
-    """Test GET /api/public-datasets/demo-samples returns synthetic and real presets."""
+    """Test GET /api/public-datasets/demo-samples lists the ON/OFF set first and the beacon last."""
     res = client.get("/api/public-datasets/demo-samples")
     assert res.status_code == 200
 
     items = res.json()
-    assert len(items) == 2
-
     ids = [it["id"] for it in items]
-    assert SYNTHETIC_SAMPLE_ID in ids
-    assert REAL_GBT_SAMPLE_ID in ids
+    assert ids == [ON_OFF_SET_ID, REAL_GBT_SAMPLE_ID, SYNTHETIC_SAMPLE_ID]
 
     synth = next(it for it in items if it["id"] == SYNTHETIC_SAMPLE_ID)
     assert synth["is_synthetic"] is True

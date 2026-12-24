@@ -240,18 +240,23 @@ export const DemoSampleInfoSchema = z.object({
   is_synthetic: z.boolean(),
   seed: z.number().int().nullable().optional(),
   file_size_bytes: z.number().int(),
+  file_count: z.number().int().default(1),
   channel_count: z.number().int(),
   time_sample_count: z.number().int(),
   frequency_mhz: z.number(),
   bandwidth_mhz: z.number(),
   source_url: z.string().nullable().optional(),
   provenance_note: z.string(),
+  signals: z.array(z.object({ label: z.string(), frequency_mhz: z.number() })).default([]),
 });
 export type DemoSampleInfo = z.infer<typeof DemoSampleInfoSchema>;
 
 export const DemoLoadResponseSchema = z.object({
   sample_id: z.string(),
   observation: ObservationRecordResponseSchema,
+  pointings: z
+    .array(z.object({ role: z.enum(['ON', 'OFF']), observation: ObservationRecordResponseSchema }))
+    .default([]),
   is_duplicate: z.boolean(),
   is_synthetic: z.boolean(),
   duration_seconds: z.number(),

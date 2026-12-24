@@ -225,7 +225,7 @@ async def import_public_dataset(
     summary="List available guaranteed offline demo observation presets",
     description=(
         "Fetch catalogue of verified demo datasets available offline without external dependencies "
-        "(synthetic drifting beacon and real GBT observation sample)."
+        "(simulated ON/OFF set, real GBT observation and synthetic drifting beacon)."
     ),
 )
 def list_demo_samples(request: Request) -> list[DemoSampleInfo]:
@@ -240,8 +240,8 @@ def list_demo_samples(request: Request) -> list[DemoSampleInfo]:
     response_model=DemoLoadResponse,
     summary="Load and ingest a guaranteed demo observation preset into AETHON",
     description=(
-        "Deterministically load or generate a supported demo dataset (synthetic drifting beacon "
-        "or real GBT observation), validate it with the production Filterbank adapter, "
+        "Deterministically load or generate a supported demo dataset (one file, or the six of the "
+        "simulated ON/OFF set), validate it with the production Filterbank adapter, "
         "deduplicate it safely by SHA-256, and persist it into the observation repository "
         "for immediate screening."
     ),
@@ -258,9 +258,7 @@ def load_demo_sample(
     request: Request,
     sample_id: str = PathParam(
         ...,
-        description=(
-            "Demo sample preset identifier ('synthetic-drifting-beacon' or 'real-gbt-hip35136')"
-        ),
+        description="Demo sample preset identifier, as listed by GET /demo-samples",
     ),
 ) -> DemoLoadResponse:
     """Load and persist a selected demo observation preset."""

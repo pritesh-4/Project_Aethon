@@ -78,12 +78,15 @@ Open http://localhost:5173. The API documentation is at http://localhost:8000/do
 
 ### Try it without a file of your own
 
-Open **Discover** and load one of the two demos. Neither needs an internet connection.
+Open **Discover** and load one of the three demos. None of them needs an internet connection.
 
-| Demo                      | What it is                            | What to expect                 |
-| ------------------------- | ------------------------------------- | ------------------------------ |
-| Synthetic drifting beacon | A simulated signal with a known drift | One candidate in the High band |
-| Green Bank, HIP 35136     | A small crop of a real recording      | No candidates                  |
+| Demo                      | What it is                                                   | What to expect                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Simulated ON/OFF set      | Six simulated files, alternately on and off a made-up target | A guide in five steps follows three signals: one passes every check, one fails the ON/OFF test, and one passes it but has look-alikes, as blc1 did |
+| Green Bank, HIP 35136     | A small crop of a real recording                             | No candidates                                                                                                                                      |
+| Synthetic drifting beacon | A simulated signal that drifts far faster than a real one    | One candidate in the High band                                                                                                                     |
+
+Start with the ON/OFF set. All its signals are made up, so the one that passes every check is no detection either.
 
 ## How well it works
 
