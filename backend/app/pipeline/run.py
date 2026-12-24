@@ -140,6 +140,7 @@ def execute_run(
         "windows_flagged": scan.windows_flagged,
         "unconfirmed_windows": scan.unconfirmed_windows,
         "non_finite_fraction": scan.non_finite_fraction,
+        "drift_range_searched": scan.drift_range_searched,
         "hits_found": len(scan.hits),
         "hits_not_promoted": len(scan.hits) - len(promoted),
         "candidates_saved": len(candidate_ids),
@@ -173,6 +174,7 @@ def save_hit(
             candidate_id=run_id or observation_id,
             frequency_hz=frequency,
             drift_rate_hz_per_s=analysis.drift_estimate.drift_rate_hz_per_s if hit.track else None,
+            drift_uncertainty_hz_per_s=analysis.drift_estimate.uncertainty_hz_per_s,
             bandwidth_hz=coordinates.get("bandwidth_hz"),
             duration_s=coordinates.get("duration_s"),
             associated_carrier_frequencies_hz=others
@@ -233,7 +235,7 @@ def save_region(
             (
                 t
                 for t in result.tracks
-                if overlaps(t.region()["freq_start"], t.region()["freq_stop"])
+                if t.is_lasting and overlaps(t.region()["freq_start"], t.region()["freq_stop"])
             ),
             key=lambda t: t.integrated_snr,
             default=None,
@@ -297,7 +299,12 @@ def candidate_spectrogram(
 def _coordinates(
     hit: Hit, time_axis: TimeAxisModel, frequency_axis: FrequencyAxisModel
 ) -> dict[str, float]:
-    """Physical centre, width and duration of a hit; unknown axes leave their keys out."""
+    """Physical centre, width and duration of a hit; unknown axes leave their keys out.
+
+    A signal longer than one tile is linked from several tracks. The centre frequency and time
+    both belong to the measured one, because a drifting signal has that frequency only then.
+    The duration is that of the whole signal.
+    """
     region = hit.region
     out: dict[str, float] = {}
     spacing = frequency_axis.channel_spacing_hz
@@ -311,6 +318,9 @@ def _coordinates(
         out["bandwidth_hz"] = round(width * spacing, 3)
     step = time_axis.sampling_interval_seconds
     if step is not None:
-        out["time_center_s"] = round((region["time_start"] + region["time_stop"]) / 2 * step, 6)
+        middle = (region["time_start"] + region["time_stop"]) / 2
+        if hit.track:
+            middle = (hit.track.time_start + hit.track.time_stop - 1) / 2
+        out["time_center_s"] = round(middle * step, 6)
         out["duration_s"] = round((region["time_stop"] - region["time_start"]) * step, 6)
     return out

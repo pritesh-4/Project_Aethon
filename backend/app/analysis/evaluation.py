@@ -10,6 +10,11 @@ from app.analysis.service import AnalysisService
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 from app.synthetic.ground_truth import ObservationGroundTruth
 
+# Neither has one drift rate to compare with
+FAMILIES_WITHOUT_DRIFT: tuple[str, ...] = ("burst", "broadband_emission")
+# A tone at the band edge needs noise beside it, as it has in the scan
+MIN_REGION_CHANNELS: int = 16
+
 
 class DriftEvaluationItem(BaseModel):
     """Detailed evaluation result comparing measured drift against exact injection ground truth."""
@@ -32,6 +37,7 @@ class DriftBenchmarkReport(BaseModel):
     benchmark_id: str
     evaluated_at_utc: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     total_evaluated_targets: int
+    excluded_targets: int = 0
     successfully_fitted_targets: int
     target_recovery_rate: float
     mean_absolute_drift_error_hz_per_s: float
@@ -46,11 +52,14 @@ class DriftBenchmarkReport(BaseModel):
 
 
 class DriftAnalysisEvaluator:
-    """Evaluates Doppler drift estimation accuracy against Phase 3 synthetic ground truth."""
+    """Evaluates Doppler drift estimation accuracy against Phase 3 synthetic ground truth.
 
-    def __init__(self, tolerance_hz_per_s: float = 1.0, relative_tolerance: float = 0.02) -> None:
+    Without a tolerance, a drift counts as recovered within one channel over the signal's time
+    span, which is the resolution of the data.
+    """
+
+    def __init__(self, tolerance_hz_per_s: float | None = None) -> None:
         self.tolerance_hz_per_s = tolerance_hz_per_s
-        self.relative_tolerance = relative_tolerance
         self.service = AnalysisService()
 
     def evaluate_targets(
@@ -80,13 +89,15 @@ class DriftAnalysisEvaluator:
         items: list[DriftEvaluationItem] = []
         abs_errors: list[float] = []
 
-        for target in ground_truth.signals:
+        targets = [s for s in ground_truth.signals if s.family not in FAMILIES_WITHOUT_DRIFT]
+        for target in targets:
             t_start, t_stop, f_start, f_stop = target.bounding_box
             # Bound region with optional padding
             t_min = max(0, t_start)
             t_max = min(n_t, t_stop)
             f_min = max(0, f_start - padding_channels)
-            f_max = min(n_f, f_stop + padding_channels)
+            f_max = min(n_f, max(f_stop + padding_channels, f_min + MIN_REGION_CHANNELS))
+            f_min = max(0, min(f_min, f_max - MIN_REGION_CHANNELS))
 
             sub_vals = values[t_min:t_max, f_min:f_max]
             target_region = {
@@ -112,10 +123,12 @@ class DriftAnalysisEvaluator:
             if est_rate is not None:
                 err_signed = float(est_rate - true_rate)
                 err_abs = abs(err_signed)
-                effective_tol = max(
-                    self.tolerance_hz_per_s, self.relative_tolerance * abs(true_rate)
-                )
-                is_rec = bool(err_abs <= effective_tol)
+                tolerance = self.tolerance_hz_per_s
+                if tolerance is None:
+                    step_s = time_axis.sampling_interval_seconds or 1.0
+                    width_hz = abs(frequency_axis.channel_spacing_hz or 0.0)
+                    tolerance = width_hz / (max(1, t_max - t_min - 1) * step_s)
+                is_rec = err_abs <= tolerance
                 abs_errors.append(err_abs)
             else:
                 err_signed = None
@@ -151,6 +164,7 @@ class DriftAnalysisEvaluator:
         return DriftBenchmarkReport(
             benchmark_id=f"drift_eval_{ground_truth.observation_id}",
             total_evaluated_targets=total_targets,
+            excluded_targets=len(ground_truth.signals) - total_targets,
             successfully_fitted_targets=rec_count,
             target_recovery_rate=round(rec_rate, 4),
             mean_absolute_drift_error_hz_per_s=round(mean_err, 4),

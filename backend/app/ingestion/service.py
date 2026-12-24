@@ -151,7 +151,7 @@ class IngestionService:
                 "Parsing %s (%d bytes) with %s adapter", clean_name, bytes_written, format_code
             )
             # Parsing reads the file; off the event loop it cannot stall other requests
-            parsed = await run_in_threadpool(adapter.parse, temp_path)
+            parsed = await run_in_threadpool(adapter.parse, temp_path, clean_name)
 
             # Create internal record
             obs_id = str(uuid.uuid4())
@@ -200,7 +200,10 @@ class IngestionService:
                 "Unexpected error during observation ingestion for %s: %s", clean_name, e
             )
             raise InvalidFileContentError(
-                message=f"Failed to process scientific observation file: {e}",
+                message=(
+                    f"'{clean_name}' could not be read or stored. Check that the file is complete "
+                    "and try again."
+                ),
                 details={"filename": clean_name},
             ) from e
 

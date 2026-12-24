@@ -6,6 +6,7 @@ import pytest
 from app.analysis.evaluation import DriftAnalysisEvaluator
 from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 from app.synthetic.ground_truth import InjectedSignalGroundTruth, ObservationGroundTruth
+from scripts.run_benchmark_evaluation import run_noise_false_alarms
 
 
 def _create_synthetic_drifting_test_case(
@@ -102,6 +103,35 @@ def test_drift_evaluator_recovers_known_drifting_signal() -> None:
     assert item.absolute_drift_error_hz_per_s is not None
     assert item.absolute_drift_error_hz_per_s < 0.2
     assert report.scientific_disclaimer is not None
+
+
+def test_drift_is_scored_on_tones_within_the_data_resolution() -> None:
+    """Regression: bursts counted as failures and the tolerance ignored the channel width."""
+    data, gt, time_axis, freq_axis = _create_synthetic_drifting_test_case(
+        drift_rate_hz_per_s=2.0, snr=25.0
+    )
+    burst = gt.signals[0].model_copy(update={"signal_id": "burst", "family": "burst"})
+    both = gt.model_copy(update={"signals": [*gt.signals, burst]})
+    report = DriftAnalysisEvaluator().evaluate_targets(data, both, time_axis, freq_axis)
+    assert (report.total_evaluated_targets, report.excluded_targets) == (1, 1)
+    assert report.items[0].is_recovered
+
+    # The same data against a truth one and a half channels away at the end of the signal
+    t_start, t_stop, *_ = gt.signals[0].bounding_box
+    resolution = abs(freq_axis.channel_spacing_hz or 0) / (t_stop - t_start - 1)
+    wrong = gt.signals[0].model_copy(update={"drift_rate_hz_per_s": 2.0 + 1.5 * resolution})
+    report = DriftAnalysisEvaluator().evaluate_targets(
+        data, gt.model_copy(update={"signals": [wrong]}), time_axis, freq_axis
+    )
+    assert not report.items[0].is_recovered
+
+
+def test_benchmark_finds_no_noise_hits_on_flat_and_sloped_bands() -> None:
+    counts = run_noise_false_alarms(n_files=4)
+    # The steep edges still fool the window detectors, so they are reported and not asserted
+    assert set(counts) == {"flat_band", "sloped_band", "steep_edges"}
+    assert counts["flat_band"]["hits"] == counts["sloped_band"]["hits"] == 0
+    assert all(band["hits_with_drift_track"] == 0 for band in counts.values())
 
 
 def test_drift_evaluator_stationary_tone() -> None:

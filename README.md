@@ -89,14 +89,18 @@ Open **Discover** and load one of the two demos. Neither needs an internet conne
 
 `backend/scripts/run_benchmark_evaluation.py` tests the detectors on 25 small simulated files: 15 contain a total of 17 signals, and 10 contain only noise.
 
-| Detector                     | Signals found | Noise-only files with a false alarm |
-| ---------------------------- | ------------- | ----------------------------------- |
-| Robust z-score               | 17 of 17      | 2 of 10                             |
-| Isolation Forest             | 14 of 17      | 3 of 10                             |
-| Drift integration            | 17 of 17      | 0 of 10                             |
-| All three together (default) | 17 of 17      | 3 of 10                             |
+| Detector                     | Signals found | Noise-only files with a flagged area |
+| ---------------------------- | ------------- | ------------------------------------ |
+| Robust z-score               | 17 of 17      | 2 of 10                              |
+| Isolation Forest             | 14 of 17      | 3 of 10                              |
+| Drift integration            | 17 of 17      | 0 of 10                              |
+| All three together (default) | 17 of 17      | 3 of 10                              |
 
-The drift rate could be measured for 13 of the 17 signals. The median error is 0.07 Hz/s, but the mean is 24 Hz/s because a few measurements are far off. Run the script to get the full results.
+A flagged area alone does not become a candidate. In 40 larger files of pure noise, the full scan reported no signal on a flat band and none on a band whose sensitivity triples from one side to the other. With very steep band edges it still reported false signals in 32 of 40 files.
+
+The drift rate was right for all 14 signals that have one, to within one channel over the length of the signal. The median error is 0.04 Hz/s and the mean 1.5 Hz/s, with channels 1000 Hz wide. The other 3 signals are bursts or broadband and are left out. Earlier versions of this page said 13 of 17: they counted those 3 and used a fixed limit of 0.5 Hz/s. The definition changed; the measurement did not get better.
+
+Run the script to get the full results.
 
 These are simulated signals in simulated noise. The numbers do not show how AETHON performs on real recordings, where interference is harder to tell apart.
 
@@ -107,6 +111,8 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 - The ON/OFF test reads at most the first 512 time samples of each pointing.
 - AETHON does not search for related signals at other frequencies. That is the step that explained blc1.
 - Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth.
+- A short burst gets no drift rate, and a faint signal that is on for only part of the time may get none either.
+- Very steep band edges can produce false signals.
 - The score weights are a judgement, not a calibration.
 - The optional neural network found none of the benchmark signals, so it is off by default.
 - There are no user accounts. Do not put the backend on the open internet without access control in front of it.

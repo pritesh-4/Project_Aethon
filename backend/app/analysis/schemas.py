@@ -53,9 +53,9 @@ class DriftFitResult(BaseModel):
         default=None,
         description="Apparent frequency drift rate in Hz/s; None if physical axis unavailable",
     )
-    drift_rate_index_slope: float = Field(
-        ...,
-        description="Index-space slope in channels/time_step",
+    drift_rate_index_slope: float | None = Field(
+        default=None,
+        description="Index-space slope in channels/time_step; None if there is no track",
     )
     reference_frequency_hz: float | None = Field(
         default=None,
@@ -67,7 +67,7 @@ class DriftFitResult(BaseModel):
     )
     uncertainty_hz_per_s: float | None = Field(
         default=None,
-        description="1-sigma analytical standard error of the fitted slope in Hz/s",
+        description="Slope error in Hz/s, at least half a channel over the time span",
     )
     r_squared: float | None = Field(
         default=None,
@@ -208,6 +208,9 @@ class AnalysisResult(BaseModel):
     track: DriftTrack | None = Field(
         default=None,
         description="Significant drift track being measured; None if nothing rose above the noise",
+    )
+    track_integration_time_s: float | None = Field(
+        default=None, description="Time over which the track's SNR was summed"
     )
     trajectory: FrequencyTrajectory = Field(..., description="Extracted frequency ridge trajectory")
     drift_estimate: DriftFitResult = Field(

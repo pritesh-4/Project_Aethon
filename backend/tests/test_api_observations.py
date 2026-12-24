@@ -3,6 +3,7 @@
 import hashlib
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +14,7 @@ from tests.helpers import (
     create_synthetic_filterbank,
     create_synthetic_fits_bintable,
     create_synthetic_fits_spectral_image,
+    create_synthetic_hdf5,
 )
 
 
@@ -428,3 +430,27 @@ def test_create_and_get_analysis_run_endpoint(
     # 4. 404 for nonexistent run or mismatched observation
     not_found_resp = client.get(f"/api/observations/{obs_id}/runs/run_nonexistent")
     assert not_found_resp.status_code == 404
+
+
+@pytest.mark.parametrize("name", ["my scan.fil", "my scan.fits", "my scan.h5"])
+@pytest.mark.parametrize("damage", ["garbage", "header cut"])
+def test_upload_errors_name_the_users_file_and_no_internals(
+    test_client_and_settings: tuple[TestClient, Settings], tmp_path: Path, name: str, damage: str
+) -> None:
+    """Regression: messages showed the staging name and the text of the parsing library."""
+    client, _ = test_client_and_settings
+    path = tmp_path / "whole"
+    if name.endswith(".fil"):
+        create_synthetic_filterbank(path)
+    elif name.endswith(".fits"):
+        create_synthetic_fits_spectral_image(path)
+    else:
+        create_synthetic_hdf5(path, values=np.ones((8, 16)))
+    content = b"plain text " * 50 if damage == "garbage" else path.read_bytes()[:120]
+    response = client.post("/api/observations", files={"file": (name, content)})
+    assert response.status_code == 422
+    message = response.json()["message"]
+    assert "my_scan" in message
+    assert "Check that you chose" in message or "Download the file again" in message
+    for internal in ("stage_", ".tmp", "blimpy", "ignore_missing", "Unable to", "Errno", "'tele'"):
+        assert internal not in response.text

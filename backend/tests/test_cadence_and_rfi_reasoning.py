@@ -149,6 +149,7 @@ def test_rfi_rule_zero_drift_alone_is_corroborating_not_standalone_downgrade() -
         candidate_id="cand_zero_drift_clean",
         frequency_hz=quiet_f_hz,
         drift_rate_hz_per_s=0.002,  # < 0.01 Hz/s
+        drift_uncertainty_hz_per_s=0.003,
     )
 
     assert "RULE_ZERO_TOPOCENTRIC_DRIFT" in res.matched_rule_ids
@@ -158,6 +159,20 @@ def test_rfi_rule_zero_drift_alone_is_corroborating_not_standalone_downgrade() -
         "cannot prove terrestrial origin without corroborating spatial or cadence evidence" in exp
         for exp in res.explanations
     )
+
+
+@pytest.mark.parametrize(
+    ("rate", "uncertainty", "indistinct"),
+    [(0.002, 0.1, True), (0.05, 0.1, True), (0.002, None, True), (0.5, 0.1, False)],
+)
+def test_zero_drift_rule_needs_a_precise_measurement(
+    rate: float, uncertainty: float | None, indistinct: bool
+) -> None:
+    res = evaluate_terrestrial_rfi_rules(
+        "c", 1420405751.0, rate, drift_uncertainty_hz_per_s=uncertainty
+    )
+    assert "RULE_ZERO_TOPOCENTRIC_DRIFT" not in res.matched_rule_ids
+    assert any("told apart from zero" in text for text in res.explanations) is indistinct
 
 
 def test_rfi_rule_radar_band_triggers_allocation_match() -> None:

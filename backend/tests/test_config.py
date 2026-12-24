@@ -85,8 +85,16 @@ def test_optional_roadmap_placeholders_default_none() -> None:
     cfg = Settings(_env_file=None)
     assert cfg.secret_key is None
     assert cfg.astropy_cache_dir is None
-    assert cfg.breakthrough_listen_archive_url is None
     assert cfg.breakthrough_listen_api_key is None
+
+
+def test_archive_works_by_default_and_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: without a .env file the archive tab said it was not configured."""
+    monkeypatch.delenv("BREAKTHROUGH_LISTEN_ARCHIVE_URL", raising=False)
+    default = Settings(_env_file=None)
+    assert default.breakthrough_listen_archive_url == "https://seti.berkeley.edu/opendata"
+    monkeypatch.setenv("BREAKTHROUGH_LISTEN_ARCHIVE_URL", "")
+    assert not Settings(_env_file=None).breakthrough_listen_archive_url
 
 
 def test_environment_variable_override(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,3 +127,12 @@ def test_logger_secret_redaction() -> None:
     assert isinstance(record.args, dict)
     assert record.args["api_key"] == "[REDACTED]"
     assert record.args["normal_field"] == "safe_value"
+
+
+@pytest.mark.parametrize(
+    "value", ["https://a.example, https://b.example", '["https://a.example", "https://b.example"]']
+)
+def test_cors_origins_from_the_environment(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Regression: the documented comma-separated form stopped the server from starting."""
+    monkeypatch.setenv("CORS_ORIGINS", value)
+    assert Settings(_env_file=None).cors_origins == ["https://a.example", "https://b.example"]

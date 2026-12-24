@@ -138,7 +138,13 @@ def assess_candidate_evidence(
     component_contributions["anomaly_evidence"] = anomaly_pts
 
     # 2. Doppler Drift & Coherence (weight_drift, default 25 pts)
-    drift_evs = ev_by_type[EvidenceType.DRIFT]
+    drift_evs = [
+        ev
+        for ev in ev_by_type[EvidenceType.DRIFT]
+        # Neither rate is there when the signal has no drift track: nothing was measured
+        if ev.scores_or_parameters.get("drift_rate_hz_per_s") is not None
+        or ev.scores_or_parameters.get("drift_rate_index_slope") is not None
+    ]
     if drift_evs:
         best_drift = drift_evs[-1]
         contributing_ids.append(best_drift.evidence_id)

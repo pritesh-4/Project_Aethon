@@ -55,11 +55,12 @@ class BaseFormatAdapter(ABC):
     """Abstract interface for astronomical file format adapters."""
 
     @abstractmethod
-    def parse(self, file_path: Path) -> ParsedObservation:
+    def parse(self, file_path: Path, name: str | None = None) -> ParsedObservation:
         """Parse scientific file and extract validated metadata and provenance.
 
         Args:
             file_path: Local filesystem path to the observation file.
+            name: The user's own name for the file, for messages; the path may be a staging file.
 
         Returns:
             ParsedObservation containing extracted metadata, provenance, and warnings.

@@ -239,7 +239,7 @@ class DemoService:
                 )
 
             # Parse via production FilterbankAdapter
-            parsed = self.adapter.parse(temp_fil_path)
+            parsed = self.adapter.parse(temp_fil_path, original_filename)
 
             obs_id = str(uuid.uuid4())
             now_utc = datetime.now(UTC)

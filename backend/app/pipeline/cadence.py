@@ -22,6 +22,7 @@ from app.candidates.schemas import Candidate, EvidenceItem, EvidenceType
 from app.candidates.service import CandidateService
 from app.ingestion.exceptions import ObservationNotFoundError
 from app.ingestion.models import ObservationRecordInternal
+from app.pipeline.scan import MAX_TILE_ROWS
 from app.processing.dedoppler import (
     MIN_TIME_STEPS,
     DriftIntegrationConfig,
@@ -213,10 +214,8 @@ def run_cadence(
         candidates, _ = candidate_service.list_candidates(observation_id=observation_id, limit=1000)
         for candidate in candidates:
             signal = _signal(candidate, grids[observation_id])
-            if signal is None:
-                report.not_compared[candidate.candidate_id] = (
-                    "It has no measured drift track; a short burst cannot be expected to repeat."
-                )
+            if isinstance(signal, str):
+                report.not_compared[candidate.candidate_id] = signal
                 continue
             hits = [
                 CadenceHit(
@@ -305,29 +304,36 @@ def _grid(record: ObservationRecordInternal) -> PointingGrid:
     )
 
 
-def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | None:
-    """The candidate's drift track as measured in its own pointing, if it has one."""
+def _signal(candidate: Candidate, grid: PointingGrid) -> Signal | str:
+    """The drift track last measured in the candidate's own pointing, or why there is none."""
+    no_track = "It has no measured drift track; a short burst cannot be expected to repeat."
     coords = candidate.physical_coordinates
     drift = next(
         (
             e.scores_or_parameters
             for e in reversed(candidate.evidence_items)
             if e.evidence_type is EvidenceType.DRIFT
-            and e.scores_or_parameters.get("integrated_snr")
         ),
         None,
     )
-    if drift is None or drift.get("drift_rate_hz_per_s") is None:
-        return None
+    if not drift or not drift.get("integrated_snr") or drift.get("drift_rate_hz_per_s") is None:
+        return no_track
     if any(coords.get(k) is None for k in ("freq_center_hz", "time_center_s", "duration_s")):
-        return None
+        return no_track
+    integration_s = drift.get("integration_time_s")
+    if integration_s is None:
+        # Saved before this field existed. Within one tile the signal and its track are the same;
+        # beyond it the saved frequency and time belong to different moments.
+        if coords["duration_s"] > MAX_TILE_ROWS * grid.step_s * 1.001:
+            return "An older version measured this long signal. Analyse its observation again."
+        integration_s = coords["duration_s"]
     return Signal(
         frequency_hz=coords["freq_center_hz"],
         time_s=grid.start_s + coords["time_center_s"],
         drift_hz_per_s=drift["drift_rate_hz_per_s"],
         drift_uncertainty_hz_per_s=drift.get("uncertainty_hz_per_s") or 0.0,
         snr=drift["integrated_snr"],
-        duration_s=coords["duration_s"],
+        duration_s=integration_s,
         channel_width_hz=grid.channel_width_hz,
     )
 

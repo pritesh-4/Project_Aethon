@@ -299,7 +299,10 @@ export const DATA_FORMAT_SPECS: DataFormatSpec[] = [
   },
 ];
 
-/** 17 injected signals and 10 noise-only files, from backend/scripts/run_benchmark_evaluation.py. */
+/**
+ * 17 injected signals and 10 noise-only files, from backend/scripts/run_benchmark_evaluation.py.
+ * `falseFiles` counts files with a flagged window; most such windows never become a hit.
+ */
 export const EVALUATION_BASELINES: EvaluationBaseline[] = [
   {
     name: 'Robust z-score baseline',

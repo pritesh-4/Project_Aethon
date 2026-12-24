@@ -35,6 +35,8 @@ from app.detection.evaluation import (
     DetectionBenchmarkReport,
     EvaluationSample,
 )
+from app.detection.service import DetectionService
+from app.pipeline.scan import link_hits
 from app.processing.config import ProcessingPipelineConfig
 from app.processing.evaluation import (
     PreprocessingEvaluationMetrics,
@@ -132,6 +134,42 @@ def generate_evaluation_samples(
     return samples, geom
 
 
+def run_noise_false_alarms(n_files: int = 40, base_seed: int = 5000) -> dict[str, Any]:
+    """Count files of pure noise in which the default pipeline reports something.
+
+    A flagged window alone does not become a candidate, a hit does, so both are counted. Real
+    receivers are uneven: the sloped band triples its gain, the steep one loses 95% at its edges.
+    """
+    shape = (64, 1024)
+    position = np.linspace(-1.0, 1.0, shape[1])
+    gains = {
+        "flat_band": np.ones(shape[1]),
+        "sloped_band": 2.0 + position,
+        "steep_edges": 1.0 - 0.95 * position**8,
+    }
+    service = DetectionService()
+    config = DetectionPipelineConfig(merge_overlapping_regions=False)
+    out: dict[str, Any] = {}
+    for band, gain in gains.items():
+        files_with_windows = files_with_hits = hits_total = with_track = 0
+        for i in range(n_files):
+            noise = np.random.default_rng(base_seed + i).normal(100.0, 5.0, shape)
+            result = service.analyze_array(noise * gain, f"{band}_{i}", config=config)
+            hits, _ = link_hits(result.anomalous_regions, result.tracks, config)
+            files_with_windows += bool(result.anomalous_regions)
+            files_with_hits += bool(hits)
+            hits_total += len(hits)
+            with_track += sum(h.track is not None for h in hits)
+        out[band] = {
+            "files": n_files,
+            "files_with_flagged_windows": files_with_windows,
+            "files_with_hits": files_with_hits,
+            "hits": hits_total,
+            "hits_with_drift_track": with_track,
+        }
+    return out
+
+
 def run_preprocessing_evaluation() -> dict[str, Any]:
     """Evaluate Phase 4 signal processing preservation and RFI artifact detection."""
     geom = ObservationGeometryConfig(
@@ -206,7 +244,7 @@ def run_drift_evaluation(
     geom: ObservationGeometryConfig,
 ) -> dict[str, Any]:
     """Evaluate Phase 6 Doppler drift estimation accuracy against known ground truth."""
-    drift_evaluator = DriftAnalysisEvaluator(tolerance_hz_per_s=0.5)
+    drift_evaluator = DriftAnalysisEvaluator()
 
     time_axis = TimeAxisModel(
         sample_count=geom.n_time,
@@ -222,6 +260,7 @@ def run_drift_evaluation(
 
     evaluated_targets = 0
     recovered_targets = 0
+    excluded_targets = 0
     drift_errors: list[float] = []
     target_summaries: list[dict[str, Any]] = []
 
@@ -236,6 +275,7 @@ def run_drift_evaluation(
             frequency_axis=freq_axis,
         )
 
+        excluded_targets += report.excluded_targets
         for item in report.items:
             evaluated_targets += 1
             if item.is_recovered:
@@ -256,18 +296,22 @@ def run_drift_evaluation(
                 }
             )
 
-    mean_err = float(np.mean(drift_errors)) if drift_errors else 0.0
-    median_err = float(np.median(drift_errors)) if drift_errors else 0.0
-    max_err = float(np.max(drift_errors)) if drift_errors else 0.0
+    # No measurement is not an error of zero
+    mean_err = round(float(np.mean(drift_errors)), 4) if drift_errors else None
+    median_err = round(float(np.median(drift_errors)), 4) if drift_errors else None
+    max_err = round(float(np.max(drift_errors)), 4) if drift_errors else None
     recovery_rate = float(recovered_targets / evaluated_targets) if evaluated_targets > 0 else 0.0
 
     return {
+        "definition": "narrowband tones; recovered within one channel over the signal's time span",
         "total_evaluated_targets": evaluated_targets,
+        "excluded_targets_without_one_drift_rate": excluded_targets,
+        "measured_targets": len(drift_errors),
         "successfully_recovered_targets": recovered_targets,
         "drift_recovery_rate": round(recovery_rate, 4),
-        "mean_absolute_drift_error_hz_per_s": round(mean_err, 4),
-        "median_absolute_drift_error_hz_per_s": round(median_err, 4),
-        "max_absolute_drift_error_hz_per_s": round(max_err, 4),
+        "mean_absolute_drift_error_hz_per_s": mean_err,
+        "median_absolute_drift_error_hz_per_s": median_err,
+        "max_absolute_drift_error_hz_per_s": max_err,
         "targets": target_summaries,
     }
 
@@ -356,12 +400,22 @@ def main() -> None:
         print(f"    Window Precision:         {m.window_precision:.2%}")
         print(f"    Window F1 Score:          {m.window_f1:.4f}")
         print(f"    Obs Detection Rate:       {m.observation_detection_rate:.2%}")
-        print(f"    Noise False Alarm Rate:   {m.noise_false_positive_rate:.2%}")
+        print(f"    Noise Files Flagged:      {m.noise_false_positive_rate:.2%} (windows)")
+
+    noise_res = run_noise_false_alarms()
+    print("  Pure noise, default pipeline (files with flagged windows / with hits):")
+    for band, counts in noise_res.items():
+        print(
+            f"    {band}: {counts['files_with_flagged_windows']} / {counts['files_with_hits']} "
+            f"of {counts['files']}, {counts['hits']} hits, "
+            f"{counts['hits_with_drift_track']} with a track"
+        )
 
     # Step 3: Evaluate Doppler Drift Estimation
     print("\n[4/5] Evaluating Doppler frequency drift estimation on linear targets...")
     drift_res = run_drift_evaluation(eval_samples, geom)
     print(f"  Evaluated targets:          {drift_res['total_evaluated_targets']}")
+    print(f"  Excluded (no single rate):  {drift_res['excluded_targets_without_one_drift_rate']}")
     print(f"  Recovered targets:          {drift_res['successfully_recovered_targets']}")
     print(f"  Drift Recovery Rate:        {drift_res['drift_recovery_rate']:.2%}")
     print(f"  Mean Absolute Error:        {drift_res['mean_absolute_drift_error_hz_per_s']} Hz/s")
@@ -428,6 +482,7 @@ def main() -> None:
             "leakage_protection": "Reference features extracted exclusively from pure background; zero targets exposed",
         },
         "detectors": {name: rep.model_dump() for name, rep in detector_reports.items()},
+        "noise_false_alarms": noise_res,
         "doppler_drift_analysis": drift_res,
         "signal_processing_preservation": proc_res,
         "scientific_conclusions": conclusions,

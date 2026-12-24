@@ -179,6 +179,7 @@ def create_analysis_evidence(
                 "sample_count": drift.sample_count,
                 "is_physical": drift.is_physical,
                 "integrated_snr": track.integrated_snr if track else None,
+                "integration_time_s": analysis_res.track_integration_time_s,
                 "track_persistence": track.temporal_persistence if track else None,
             },
             time_frequency_bounds=analysis_res.target_region,
