@@ -1,10 +1,12 @@
 """Internal coordinator service orchestrating candidates, evidence, scoring, and dossiers."""
 
+import threading
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from app.analysis.rfi_rules import RFIEvaluationResult
 from app.analysis.schemas import AnalysisResult
@@ -37,12 +39,33 @@ from app.detection.schemas import AnomalousRegion
 from app.processing.models import RfiAssessmentReport
 from app.representation.models import CanonicalSlice
 
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+def _one_at_a_time(
+    method: Callable[Concatenate["CandidateService", P], R],
+) -> Callable[Concatenate["CandidateService", P], R]:
+    """Run a method that reads, changes and saves candidates without another in between.
+
+    Requests and analysis runs use different threads; the later save would undo the earlier one.
+    """
+
+    @wraps(method)
+    def locked(self: "CandidateService", *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._write_lock:
+            return method(self, *args, **kwargs)
+
+    return locked
+
 
 class CandidateService:
     """Scientific candidate management service callable directly from Python."""
 
     def __init__(self, repository: CandidateRepository, dossiers_dir: Path | None = None) -> None:
         self.repository = repository
+        # shortcut: one process only, use a database transaction if the API ever runs in several
+        self._write_lock = threading.RLock()
         self.dossiers_dir = (
             Path(dossiers_dir).resolve()
             if dossiers_dir
@@ -50,6 +73,7 @@ class CandidateService:
         )
         self.dossiers_dir.mkdir(parents=True, exist_ok=True)
 
+    @_one_at_a_time
     def create_or_group_candidate(
         self,
         observation_id: str,
@@ -236,6 +260,7 @@ class CandidateService:
         self.repository.save_assessment(initial_assessment)
         return new_candidate, True
 
+    @_one_at_a_time
     def assess_candidate(
         self,
         candidate_id: str,
@@ -260,6 +285,7 @@ class CandidateService:
         self.repository.save_candidate(candidate)
         return new_assessment
 
+    @_one_at_a_time
     def set_cadence_evidence(
         self, candidate_id: str, evidence: EvidenceItem
     ) -> CandidateAssessment:
@@ -271,6 +297,7 @@ class CandidateService:
         self.repository.save_candidate(candidate)
         return self.assess_candidate(candidate_id)
 
+    @_one_at_a_time
     def delete_for_observation(self, observation_id: str) -> int:
         """Remove every candidate of an observation with its assessments and saved PDFs."""
         candidate_ids = self.repository.delete_for_observation(observation_id)
@@ -279,6 +306,7 @@ class CandidateService:
                 pdf.unlink(missing_ok=True)
         return len(candidate_ids)
 
+    @_one_at_a_time
     def review_candidate(
         self,
         candidate_id: str,
