@@ -120,6 +120,13 @@ class FitsSpectralImageParser:
                 freq_axis = 2
                 time_axis = 1
 
+        if (freq_axis or 1) != 1 or (time_axis or 2) != 2:
+            raise UnsupportedFitsLayoutError(
+                f"This FITS image has frequency on axis {freq_axis or 'unknown'} and time on axis "
+                f"{time_axis or 'unknown'}. AETHON reads frequency on axis 1 and time on axis 2. "
+                "Reorder the axes and upload the file again."
+            )
+
         # Extract frequency parameters
         nchans: int | None = None
         f_ref_mhz: float | None = None

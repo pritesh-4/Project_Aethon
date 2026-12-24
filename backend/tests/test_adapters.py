@@ -239,3 +239,13 @@ def test_fits_reference_channel_is_not_always_the_first(tmp_path: Path) -> None:
     meta = FitsAdapter().parse(path).metadata
     assert meta.frequency_reference_mhz == pytest.approx(1404.0)
     assert meta.frequency_max_mhz == pytest.approx(1404.0 + 63 * 0.5 + 0.25)
+
+
+@pytest.mark.parametrize(
+    "axes", [{"CTYPE1": "TIME", "CTYPE2": "FREQ"}, {"CTYPE1": "RA---SIN", "CTYPE2": "FREQ"}]
+)
+def test_fits_with_swapped_axes_is_refused(tmp_path: Path, axes: dict[str, str]) -> None:
+    """Regression: the reader takes axis 1 as frequency, so time was shown as frequency."""
+    path = _fits_image(tmp_path / "c.fits", CRVAL2=1420.0, CDELT2=0.5, CUNIT2="MHz", **axes)
+    with pytest.raises(UnsupportedFitsLayoutError, match="frequency on axis 2"):
+        FitsAdapter().parse(path)
