@@ -21,6 +21,9 @@ file → import → scan in tiles → join hits → measure drift → interferen
    - a robust z-score over 11 features per 16 × 16 window
    - an Isolation Forest over the same features, fitted to the observation itself
    - drift integration, which sums power along straight paths
+
+   From 64 time samples up, a window without a drift track is no hit if it is dimmer than the typical window and its channels stay at their usual level. This removes most false hits at the edges of the band, but not those at very sharp edges, bumps or ripples. Shorter files keep their false hits at steep edges, because a few samples cannot show what is usual for a channel. The rule was tested on simulated noise only.
+
 5. **Drift** (`analysis/`) fits the frequency track of each hit and gives a rate with its uncertainty.
 6. **Candidates** (`candidates/`) scores the evidence, applies the interference rules and keeps the review history.
 

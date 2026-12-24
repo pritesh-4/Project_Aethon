@@ -1,6 +1,7 @@
 """Internal anomaly detection service orchestrating windowing, feature extraction, and scoring."""
 
 import uuid
+import warnings
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +37,8 @@ from app.representation.axes import FrequencyAxisModel, TimeAxisModel
 from app.representation.models import CanonicalSlice
 
 FEATURE_BATCH_SIZE = 1024
+# Fewer rows cannot show what is usual for a channel, and faint signals at the edges would be lost
+MIN_ROWS_FOR_CONSTANCY = 64
 
 
 def _extract_features(
@@ -62,6 +65,35 @@ def _extract_features(
     order = sorted(rows)
     matrix = np.array([rows[i] for i in order]).reshape(len(order), len(FEATURE_NAMES))
     return [window_tuples[i][0] for i in order], matrix
+
+
+def _constant_windows(
+    values: np.ndarray, quality_mask: QualityMask, config: DetectionPipelineConfig
+) -> set[str]:
+    """Windows in which no channel does anything it does not do all the time.
+
+    Every channel is compared only with its own level and noise, so the shape of the band cannot
+    make a window stand out, however steep it is.
+    """
+    data = np.where(quality_mask.primary_mask | ~np.isfinite(values), np.nan, values)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # channels without any valid sample
+        power = data - np.nanmedian(data, axis=0)
+        noise = np.nanmedian(np.abs(power), axis=0)
+        floor = max(1e-12, 1e-3 * float(np.nanmedian(noise)))
+    windows, features = _extract_features(
+        generate_analysis_windows(
+            values=power / np.fmax(noise, floor),
+            quality_mask=quality_mask,
+            config=config.window,
+            max_windows_limit=config.max_windows,
+        )
+    )
+    if not windows:
+        return set()
+    detector = StatisticalBaselineDetector(config=config.baseline).fit(features)
+    quiet = detector.score_matrix(features)[0] < config.baseline.mad_threshold
+    return {w.window_id for w, is_quiet in zip(windows, quiet, strict=True) if is_quiet}
 
 
 def _windows_on_track(windows: list[AnalysisWindow], track: DriftTrack) -> list[int]:
@@ -144,8 +176,9 @@ class DetectionService:
             quality_mask = QualityMask(primary_mask=non_finite)
 
         # 1. Partition into bounded windows
+        window_values = dither_quantised(values)
         window_tuples = generate_analysis_windows(
-            values=dither_quantised(values),
+            values=window_values,
             quality_mask=quality_mask,
             time_axis=time_axis,
             frequency_axis=frequency_axis,
@@ -304,6 +337,20 @@ class DetectionService:
             if ae_ev is not None and ae_ev.is_anomalous:
                 flagged[idx] = True
 
+        # The edges of a receiver's band look unusual next to its middle, but only by being dim
+        # and steady. A signal there is either bright, or changes, or is a drift track.
+        level = features[:, FEATURE_NAMES.index("median_level")]
+        dim = flagged & (level < np.median(level))
+        dim[list(track_of_window)] = False
+        if values.shape[0] < MIN_ROWS_FOR_CONSTANCY:
+            dim[:] = False
+        if dim.any():
+            constant = _constant_windows(window_values, quality_mask, cfg)
+            for idx in np.flatnonzero(dim).tolist():
+                w = evaluated_windows[idx]
+                local_id = f"win_t{w.time_start - time_offset}_f{w.freq_start - frequency_offset}"
+                dim[idx] = local_id in constant
+
         anomalous_regions = [
             AnomalousRegion(
                 detection_id=f"det_{analysis_run_id[:8]}_{evaluated_windows[idx].window_id}",
@@ -322,6 +369,7 @@ class DetectionService:
                 if idx in track_of_window
                 else None,
                 is_anomalous=True,
+                is_dim_and_constant=bool(dim[idx]),
             )
             for idx in np.flatnonzero(flagged).tolist()
         ]

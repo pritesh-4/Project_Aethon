@@ -83,6 +83,11 @@ class AnomalousRegion(BaseModel):
     is_anomalous: bool = Field(
         default=True, description="True if flagged by any active detector in pipeline"
     )
+    is_dim_and_constant: bool = Field(
+        default=False,
+        description="True if the window is dimmer than the band and its channels stay constant. "
+        "Only decided from 64 rows up",
+    )
 
 
 class MergedRegion(BaseModel):

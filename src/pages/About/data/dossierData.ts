@@ -46,7 +46,7 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     categoryLabel: 'Implemented',
     scope: 'Backend',
     evidence: 'backend/app/analysis/rfi_rules.py',
-    notes: 'Lower the score of clock harmonics, zero-drift carriers, known transmitter bands and regular frequency combs.',
+    notes: 'Lower the score of clock harmonics, zero-drift carriers, known transmitter bands and regular combs of four or more carriers.',
   },
   {
     component: 'ON/OFF comparison',
@@ -170,7 +170,8 @@ export const ARCHITECTURE_STAGES: ArchitectureStage[] = [
     input: 'Windows of 16 time steps by 16 channels',
     operation: 'Computes 11 features per window and scores them with a robust z-score and an Isolation Forest',
     output: 'Windows that differ from the rest of the tile',
-    purpose: 'Finds unusual shapes, such as bursts, without a list of known signals.',
+    purpose:
+      'Finds unusual shapes, such as bursts, without a list of known signals. Bumps, very sharp edges and, in files with fewer than 64 time samples, steep edges of the receiver band can still look unusual. In longer files, faint short bursts at steep edges can be missed.',
     status: 'Implemented',
   },
   {

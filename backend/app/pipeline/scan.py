@@ -257,7 +257,7 @@ def _dc_spikes(hits: list[Hit], n_freq: int) -> set[int]:
 def _is_burst(region: AnomalousRegion) -> bool:
     """A window without a lasting track needs strong or independently confirmed evidence."""
     baseline, forest = region.baseline_evidence, region.isolation_forest_evidence
-    if baseline is None or not baseline.is_anomalous:
+    if baseline is None or not baseline.is_anomalous or region.is_dim_and_constant:
         return False
     if region.drift_integration_evidence is not None:
         return True

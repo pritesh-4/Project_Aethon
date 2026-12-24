@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic import BaseModel, Field
+from scipy.stats import binom
 
 # Common base clock oscillator frequencies encountered at observatory backends (in Hz)
 COMMON_OBSERVATORY_CLOCKS_HZ: dict[str, float] = {
@@ -57,6 +58,9 @@ KNOWN_TERRESTRIAL_BANDS_HZ: list[dict[str, Any]] = [
 ]
 
 ZERO_DRIFT_LIMIT_HZ_PER_S: float = 0.01
+MIN_OTHER_TEETH: int = 3
+# Chance of so regular a pattern among unrelated carriers. Four carriers in line just pass.
+COMB_CHANCE: float = 0.002
 
 
 class RFIRuleMatch(BaseModel):
@@ -94,6 +98,29 @@ class RFIEvaluationResult(BaseModel):
         default_factory=list,
         description="Traceable explanations explaining candidate disposition",
     )
+
+
+def _comb(frequency_hz: float, others_hz: list[float]) -> tuple[float | None, int]:
+    """Spacing of a regular comb around a signal and the number of its other carriers, if any.
+
+    The distance to the nearest carrier is the only spacing tried. It fits itself, so it proves
+    nothing: the others must fall on multiples of it more often than chance allows. Three carriers
+    in line are not a comb: they are also what ordinary modulation looks like.
+    """
+    offsets = [f - frequency_hz for f in others_hz if abs(f - frequency_hz) > 10.0]
+    if not offsets:
+        return None, 0
+    spacing = min(abs(d) for d in offsets)
+    # The tolerance scales with the spacing: a fixed 50 Hz accepts everything at close range
+    tolerance = min(50.0, 0.02 * spacing)
+    # Two detections of one carrier are one tooth
+    teeth = {
+        round(d / spacing) for d in offsets if abs(d - round(d / spacing) * spacing) <= tolerance
+    }
+    if len(teeth) < MIN_OTHER_TEETH:
+        return None, 0
+    chance = binom.sf(len(teeth) - 2, len(offsets) - 1, 2 * tolerance / spacing)
+    return (spacing, len(teeth)) if chance <= COMB_CHANCE else (None, 0)
 
 
 def evaluate_terrestrial_rfi_rules(
@@ -275,41 +302,25 @@ def evaluate_terrestrial_rfi_rules(
 
     # 4. Rule: Multi-Carrier Regular Comb
     matched_comb = False
-    if (
-        associated_carrier_frequencies_hz
-        and frequency_hz is not None
-        and len(associated_carrier_frequencies_hz) >= 2
-    ):
-        diffs = [
-            abs(frequency_hz - other_f)
-            for other_f in associated_carrier_frequencies_hz
-            if abs(frequency_hz - other_f) > 10.0
-        ]
-        if diffs:
-            min_diff = min(diffs)
-            # Differences must be integer multiples of min_diff. The tolerance scales with the
-            # spacing: a fixed 50 Hz accepted every difference once carriers were < 100 Hz apart.
-            tolerance = min(50.0, 0.02 * min_diff)
-            multiples_count = sum(
-                1 for d in diffs if abs(d - round(d / min_diff) * min_diff) <= tolerance
-            )
-            if multiples_count >= max(2, len(diffs) / 2):
-                matched_comb = True
-                rule_matches.append(
-                    RFIRuleMatch(
-                        rule_id="RULE_HARMONIC_COMB",
-                        rule_name="Regular Multi-Carrier Frequency Comb",
-                        is_matched=True,
-                        confidence=0.88,
-                        rationale=(
-                            f"Multiple carriers detected concurrently at regular "
-                            f"frequency intervals of ~{min_diff / 1e3:.1f} kHz. "
-                            "Comb structures are typical artifacts of digital mixing, "
-                            "power converter switching, or intermodulation distortion."
-                        ),
-                    )
+    if associated_carrier_frequencies_hz and frequency_hz is not None:
+        spacing, teeth = _comb(frequency_hz, associated_carrier_frequencies_hz)
+        if spacing is not None:
+            matched_comb = True
+            rule_matches.append(
+                RFIRuleMatch(
+                    rule_id="RULE_HARMONIC_COMB",
+                    rule_name="Regular Multi-Carrier Frequency Comb",
+                    is_matched=True,
+                    confidence=0.88,
+                    rationale=(
+                        f"This signal and {teeth} other carriers lie at regular "
+                        f"frequency intervals of ~{spacing / 1e3:.4g} kHz. "
+                        "Comb structures are typical artifacts of digital mixing, "
+                        "power converter switching, or intermodulation distortion."
+                    ),
                 )
-                explanations.append(rule_matches[-1].rationale)
+            )
+            explanations.append(rule_matches[-1].rationale)
 
     if not matched_comb:
         rule_matches.append(

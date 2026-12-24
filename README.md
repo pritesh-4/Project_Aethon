@@ -18,7 +18,7 @@ It is a research prototype. It does not decide what a signal is, and a high scor
 - **Reads** `.fil`, `.h5` and radio `.fits` files. You can upload one, import one from the Breakthrough Listen archive or load a demo.
 - **Searches** the whole file on the server with three detectors: a robust z-score, an Isolation Forest, and drift integration, which sums power along straight drift paths.
 - **Measures** the drift rate of each signal in Hz/s, with its uncertainty.
-- **Checks** for known interference: transmitter bands, clock harmonics, frequency combs and signals without drift.
+- **Checks** for known interference: transmitter bands, clock harmonics, frequency combs of four or more carriers and signals without drift.
 - **Compares** ON and OFF pointings. A signal that is still there when the telescope looks elsewhere does not come from the target.
 - **Ranks** candidates from 0 to 100 and shows how each score came about.
 - **Records** your review and exports a dossier as JSON or PDF, or the candidate list as CSV.
@@ -99,7 +99,7 @@ Start with the ON/OFF set. All its signals are made up, so the one that passes e
 | Drift integration            | 17 of 17      | 0 of 10                              |
 | All three together (default) | 17 of 17      | 3 of 10                              |
 
-A flagged area alone does not become a candidate. In 40 larger files of pure noise, the full scan reported no signal on a flat band and none on a band whose sensitivity triples from one side to the other. With very steep band edges it still reported false signals in 32 of 40 files.
+A flagged area alone does not become a candidate. In 40 larger files of pure noise with 64 time samples each, the full scan reported no signal on a flat band and none on a band whose sensitivity triples from one side to the other. It also reported none on a band that loses 95% of its sensitivity towards its edges; before a fix, 32 of those 40 files had false signals. The fix works from 64 time samples up: with 16 samples, 15 of 20 such files still had false signals. This covers one edge shape in simulated noise, not real recordings.
 
 The drift rate was right for all 14 signals that have one, to within one channel over the length of the signal. The median error is 0.04 Hz/s and the mean 1.5 Hz/s, with channels 1000 Hz wide. The other 3 signals are bursts or broadband and are left out. Earlier versions of this page said 13 of 17: they counted those 3 and used a fixed limit of 0.5 Hz/s. The definition changed; the measurement did not get better.
 
@@ -115,7 +115,8 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 - The search for related signals at other frequencies, the step that explained blc1, covers one file at a time and only signals with the same or exactly the opposite drift. It does not change the score.
 - Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth. The Analysis page shows the drift that this motion alone would cause, if the file names the telescope, the sky position and the time.
 - A short burst gets no drift rate, and a faint signal that is on for only part of the time may get none either.
-- Very steep band edges can produce false signals.
+- The shape of the receiver band can still produce false signals. In files with fewer than 64 time samples, steep band edges do so often. In longer files of simulated noise, 7 or 8 of 20 with a very sharp drop at the edges had some. So did all 20 files with a narrow bump in the sensitivity, and all 20 long files with ripples in it.
+- In files with 64 time samples or more, short bursts at steep band edges are found less often when they are fainter than about 4 sigma. The rule that removes the false signals there causes this. Of 100 simulated bursts, 38 instead of 45 were found at 3 sigma and 1 instead of 6 at 2 sigma. At 4 sigma none were lost.
 - The score weights are a judgement, not a calibration.
 - The optional neural network found none of the benchmark signals, so it is off by default.
 - There are no user accounts. Do not put the backend on the open internet without access control in front of it.
