@@ -24,12 +24,18 @@ const messageOf = (error: unknown) => api.normalizeApiError(error).message;
 /**
  * Runs the server pipeline for one observation and reports its real progress.
  * A run that is already going, for example from before a page change, is picked up again.
- * With showLast, the results of the latest finished run are shown as well.
+ * With showLast, the results of the latest finished run are shown as well. It is read when the
+ * observation changes, so that setting it while a run starts does not restart the hook.
  */
 export function useAnalysisRun(observationId: string | null, showLast = false): AnalysisRunState {
   const [state, setState] = useState<Loaded>(EMPTY);
   const [isStarting, setIsStarting] = useState(false);
   const pollRef = useRef<AbortController | null>(null);
+
+  const showLastRef = useRef(showLast);
+  useEffect(() => {
+    showLastRef.current = showLast;
+  });
 
   const follow = useCallback(async (run: AnalysisRun) => {
     pollRef.current?.abort();
@@ -72,7 +78,7 @@ export function useAnalysisRun(observationId: string | null, showLast = false): 
         .then(({ items }) => {
           // Newest first; a failed or cancelled run does not hide earlier results
           const latest = items.find(
-            (item) => isRunActive(item) || (showLast && item.results_summary != null)
+            (item) => isRunActive(item) || (showLastRef.current && item.results_summary != null)
           );
           // A run that was started in the meantime takes precedence
           if (isCurrent && latest && !pollRef.current) void follow(latest);
@@ -88,7 +94,7 @@ export function useAnalysisRun(observationId: string | null, showLast = false): 
       setState(EMPTY);
       setIsStarting(false);
     };
-  }, [observationId, showLast, follow]);
+  }, [observationId, follow]);
 
   const start = useCallback(
     async (config: RunConfigRequest = {}) => {
