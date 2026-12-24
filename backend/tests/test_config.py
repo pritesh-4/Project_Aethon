@@ -119,3 +119,12 @@ def test_logger_secret_redaction() -> None:
     assert isinstance(record.args, dict)
     assert record.args["api_key"] == "[REDACTED]"
     assert record.args["normal_field"] == "safe_value"
+
+
+@pytest.mark.parametrize(
+    "value", ["https://a.example, https://b.example", '["https://a.example", "https://b.example"]']
+)
+def test_cors_origins_from_the_environment(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Regression: the documented comma-separated form stopped the server from starting."""
+    monkeypatch.setenv("CORS_ORIGINS", value)
+    assert Settings(_env_file=None).cors_origins == ["https://a.example", "https://b.example"]

@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -61,7 +61,8 @@ class Settings(BaseSettings):
     )
 
     # Cross-Origin Resource Sharing (CORS)
-    cors_origins: list[str] = Field(
+    # NoDecode: otherwise the settings loader rejects a comma-separated value before our validator
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default=[
             "http://localhost:5173",
             "http://127.0.0.1:5173",
