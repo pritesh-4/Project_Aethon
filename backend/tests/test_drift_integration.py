@@ -154,3 +154,39 @@ def test_a_masked_block_does_not_disturb_the_noise_level_beside_it() -> None:
     data = _receiver_noise(3, 64, 1024, "slope")
     data[:, 480:600] = np.nan
     assert find_drift_tracks(data) == []
+
+
+@pytest.mark.parametrize("width", [3, 15])
+def test_a_burst_has_no_lasting_track(width: int) -> None:
+    lasting = 0
+    for seed in range(25):
+        data = np.random.default_rng(seed).normal(10.0, 1.0, (64, 512))
+        data[30:36, 200 : 200 + width] += 90.0 / width
+        lasting += any(t.is_lasting for t in find_drift_tracks(data))
+    assert lasting <= 1
+
+
+@pytest.mark.parametrize("pattern", ["steady", "second half", "blink"])
+def test_intermittent_signals_keep_their_track(pattern: str) -> None:
+    rows = np.arange(64)
+    on = {"steady": rows >= 0, "second half": rows >= 32, "blink": (rows // 8) % 2 == 0}[pattern]
+    kept = 0
+    for seed in range(20):
+        data = np.random.default_rng(seed).normal(10.0, 1.0, (64, 512))
+        data[rows, 200 + np.rint(20 * rows / 63).astype(int)] += 2.5 * on
+        tracks = [t for t in find_drift_tracks(data) if t.is_lasting]
+        kept += any(abs(t.drift_channels - 20) <= 3 for t in tracks)
+    assert kept >= 19
+
+
+def test_a_burst_has_no_measured_drift() -> None:
+    data = np.random.default_rng(1).normal(10.0, 1.0, (64, 512))
+    data[30:36, 200:215] += 6.0
+    result = AnalysisService().analyze_array(
+        data, "burst", TimeAxisModel(64, 1.0), FrequencyAxisModel(512, 1.42e9, 1000.0)
+    )
+    fit = result.drift_estimate
+    assert result.track is None
+    assert fit.drift_rate_hz_per_s is None
+    assert fit.drift_rate_index_slope is None
+    assert fit.uncertainty_hz_per_s is None

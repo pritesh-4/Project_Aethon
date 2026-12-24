@@ -233,7 +233,7 @@ def save_region(
             (
                 t
                 for t in result.tracks
-                if overlaps(t.region()["freq_start"], t.region()["freq_stop"])
+                if t.is_lasting and overlaps(t.region()["freq_start"], t.region()["freq_stop"])
             ),
             key=lambda t: t.integrated_snr,
             default=None,

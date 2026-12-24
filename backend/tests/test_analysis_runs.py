@@ -91,6 +91,28 @@ def _evidence(candidate: dict[str, Any], kind: str) -> dict[str, Any]:
     return dict(items[-1]["scores_or_parameters"])
 
 
+def test_burst_candidate_claims_no_drift(client: TestClient, tmp_path: Path) -> None:
+    """Regression: a few bright rows got a drift rate of 1500 Hz/s and 22 points for it."""
+    data = np.random.default_rng(1).normal(10.0, 1.0, (64, 512))
+    data[30:36, 200:215] += 6.0
+    obs_id = _upload(client, tmp_path, data).json()["id"]
+    run = client.post(f"/api/observations/{obs_id}/runs").json()
+    summary = _wait(client, obs_id, run["run_id"])["results_summary"]
+    assert summary["hits"][0]["drift_rate_hz_per_s"] is None
+
+    (candidate,) = client.get(f"/api/candidates?observation_id={obs_id}").json()["items"]
+    drift = _evidence(candidate, "drift")
+    for key in ("drift_rate_hz_per_s", "uncertainty_hz_per_s", "integrated_snr"):
+        assert drift[key] is None
+    methods = {e["method_and_version"] for e in candidate["evidence_items"]}
+    assert "drift_integration_v1" not in methods
+    assessment = candidate["current_assessment"]
+    assert assessment["component_contributions"]["doppler_drift"] == 0.0
+    assert "doppler_drift_analysis" in assessment["missing_evidence"]
+    assert _evidence(candidate, "rfi_rule")["drift_rate_hz_per_s"] is None
+    assert client.get(f"/api/candidates/{candidate['candidate_id']}/dossier.pdf").status_code == 200
+
+
 def test_repeating_a_run_updates_its_candidates(client: TestClient, tmp_path: Path) -> None:
     obs_id = _upload(client, tmp_path, _signals()).json()["id"]
     ids = [

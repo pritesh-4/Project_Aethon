@@ -56,6 +56,15 @@ def _drift_from_track(
     )
 
 
+def _no_drift(fit: DriftFitResult) -> DriftFitResult:
+    """Without a track, a regression only joins noise peaks, so it measures nothing."""
+    return DriftFitResult(
+        sample_count=fit.sample_count,
+        is_physical=False,
+        quality_warning="No lasting drift track, so the drift rate was not measured.",
+    )
+
+
 class AnalysisService:
     """Scientific Doppler drift, trajectory, and temporal analysis service.
 
@@ -73,6 +82,7 @@ class AnalysisService:
         target_region: dict[str, Any] | None = None,
         historical_events: list[dict[str, Any]] | None = None,
         track: DriftTrack | None = None,
+        search_track: bool = True,
     ) -> AnalysisResult:
         """Run complete temporal, trajectory, and linear drift pipeline on an observation region.
 
@@ -85,7 +95,8 @@ class AnalysisService:
             config: Pipeline configuration.
             target_region: Optional metadata describing region bounds (e.g. from Phase 5 detection).
             historical_events: Optional list of past event records for recurrence comparison.
-            track: Drift track to measure; if None, the strongest one in `values` is searched for.
+            track: Drift track to measure. Without one the drift stays unmeasured.
+            search_track: Look for the strongest lasting track in `values` if none is given.
 
         Returns:
             AnalysisResult: Structured measurements, uncertainty estimates, and provenance.
@@ -114,19 +125,15 @@ class AnalysisService:
         t_offset = int(target_region.get("time_start", 0)) if target_region else 0
         f_offset = int(target_region.get("freq_start", 0)) if target_region else 0
 
-        if track is None:
-            track = next(
-                iter(
-                    find_drift_tracks(
-                        values,
-                        mask=quality_mask.primary_mask,
-                        config=DriftIntegrationConfig(max_tracks=1),
-                        time_offset=t_offset,
-                        frequency_offset=f_offset,
-                    )
-                ),
-                None,
+        if track is None and search_track:
+            found = find_drift_tracks(
+                values,
+                mask=quality_mask.primary_mask,
+                config=DriftIntegrationConfig(max_tracks=1),
+                time_offset=t_offset,
+                frequency_offset=f_offset,
             )
+            track = next((t for t in found if t.is_lasting), None)
 
         trajectory = extract_frequency_trajectory(
             values=values,
@@ -144,7 +151,9 @@ class AnalysisService:
             trajectory=trajectory,
             config=cfg.drift_estimation,
         )
-        if track is not None and drift_estimate.sample_count < cfg.drift_estimation.min_points:
+        if track is None:
+            drift_estimate = _no_drift(drift_estimate)
+        elif drift_estimate.sample_count < cfg.drift_estimation.min_points:
             drift_estimate = _drift_from_track(track, time_axis, frequency_axis, drift_estimate)
 
         # 3. Optional drift search
@@ -238,6 +247,7 @@ class AnalysisService:
         config: AnalysisPipelineConfig | None = None,
         historical_events: list[dict[str, Any]] | None = None,
         track: DriftTrack | None = None,
+        search_track: bool = True,
     ) -> AnalysisResult:
         """Analyze a Phase 2 CanonicalSlice object."""
         target_region = {
@@ -256,4 +266,5 @@ class AnalysisService:
             target_region=target_region,
             historical_events=historical_events,
             track=track,
+            search_track=search_track,
         )

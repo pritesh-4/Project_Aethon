@@ -53,9 +53,9 @@ class DriftFitResult(BaseModel):
         default=None,
         description="Apparent frequency drift rate in Hz/s; None if physical axis unavailable",
     )
-    drift_rate_index_slope: float = Field(
-        ...,
-        description="Index-space slope in channels/time_step",
+    drift_rate_index_slope: float | None = Field(
+        default=None,
+        description="Index-space slope in channels/time_step; None if there is no track",
     )
     reference_frequency_hz: float | None = Field(
         default=None,

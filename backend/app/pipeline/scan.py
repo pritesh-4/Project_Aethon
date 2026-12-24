@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterable
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.analysis.config import AnalysisPipelineConfig
 from app.analysis.schemas import AnalysisResult
@@ -20,7 +20,6 @@ from app.representation.service import SliceService
 
 MAX_TILE_ROWS: int = 512
 HIT_PADDING_CHANNELS: int = 64
-MIN_TRACK_PERSISTENCE: float = 0.5
 # Whole files hold 10^5 windows; pure noise reached 1.6 x the single-window threshold
 MIN_BURST_STRENGTH: float = 1.75
 
@@ -44,6 +43,13 @@ class Hit(BaseModel):
     )
     window_count: int = Field(..., description="Flagged windows that belong to the signal")
     strength: float = Field(..., description="Detection statistic divided by its threshold")
+
+    @model_validator(mode="after")
+    def _drop_chance_path(self) -> "Hit":
+        """Without a track, the paths that happen to cross the window say nothing about drift."""
+        if self.track is None and self.detection is not None:
+            self.detection = self.detection.model_copy(update={"drift_integration_evidence": None})
+        return self
 
 
 class ScanResult(BaseModel):
@@ -154,7 +160,7 @@ def _link_hits(
     hits: list[Hit] = []
     on_track: set[str] = set()
     # Power confined to a few rows is a burst: many different paths cross it equally well
-    lasting = [t for t in tracks if t.temporal_persistence >= MIN_TRACK_PERSISTENCE]
+    lasting = [t for t in tracks if t.is_lasting]
     for group in _group_tracks(lasting):
         members = [r for r in regions if any(_is_near(r, t, margin=0) for t in group)]
         on_track.update(
@@ -305,5 +311,7 @@ def measure_hit(
         min(frequency_axis.channel_count, centre + half),
     )
     quality = run_processing_pipeline(strip.values, observation_id, time_axis, frequency_axis)
-    analysis = AnalysisService().analyze_canonical_slice(strip, config=cfg, track=hit.track)
+    analysis = AnalysisService().analyze_canonical_slice(
+        strip, config=cfg, track=hit.track, search_track=False
+    )
     return analysis, quality.rfi_report
