@@ -516,6 +516,13 @@ class FitsAdapter(BaseFormatAdapter):
         try:
             # Memory-mapped header inspection without reading large array payloads
             with fits.open(file_str, memmap=True) as hdul:
+                for hdu in hdul:
+                    if hdu.fileinfo()["datLoc"] + hdu.size > file_path.stat().st_size:
+                        raise InvalidFileContentError(
+                            "This FITS file is cut off: its data ends early. "
+                            "Download it again and upload the complete file."
+                        )
+
                 # 1. Try Radio Spectral Image parser
                 can_image, img_idx = self.image_parser.can_parse(hdul)
                 if can_image:
@@ -541,7 +548,7 @@ class FitsAdapter(BaseFormatAdapter):
                     details={"hdus": hdu_summary},
                 )
 
-        except UnsupportedFitsLayoutError:
+        except InvalidFileContentError:
             raise
         except Exception as e:
             raise InvalidFileContentError(f"Failed to read FITS container structure: {e}") from e

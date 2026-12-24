@@ -7,7 +7,7 @@ from typing import Any
 import blimpy
 from astropy.time import Time
 from blimpy import Waterfall
-from blimpy.io.sigproc import is_filterbank
+from blimpy.io.sigproc import is_filterbank, len_header
 
 from app.ingestion.adapters.base import BaseFormatAdapter, sanitize_header_value
 from app.ingestion.exceptions import InvalidFileContentError
@@ -74,10 +74,27 @@ class FilterbankAdapter(BaseFormatAdapter):
             n_ints = int(wf.container.n_ints_in_file)
         return header, n_ints
 
+    def cut_off_warning(
+        self, file_path: Path, header: dict[str, Any], n_ints: int | None
+    ) -> str | None:
+        """Say so when the file ends inside a time sample or before the count in its header."""
+        row_bits = int(header["nchans"]) * int(header["nifs"]) * int(header["nbits"])
+        data_bits = 8 * (file_path.stat().st_size - len_header(str(file_path)))
+        promised = int(header.get("nsamples") or 0)  # 0 means the writer did not know
+        used = n_ints or 0
+        if data_bits % row_bits == 0 and used >= promised:
+            return None
+        return (
+            f"This file looks cut off: only its {used} complete time samples are used"
+            f"{f', but its header promises {promised}' if promised > used else ''}. "
+            "If you expected more, download the file again."
+        )
+
     def parse(self, file_path: Path) -> ParsedObservation:
         """Extract metadata from the header without loading raw spectral arrays into RAM."""
         header, n_ints = self.read_header(file_path)
-        warnings: list[str] = []
+        cut_off = self.cut_off_warning(file_path, header, n_ints)
+        warnings: list[str] = [cut_off] if cut_off else []
 
         # 1. Frequency Axis & Channels
         nchans: int | None = header.get("nchans")

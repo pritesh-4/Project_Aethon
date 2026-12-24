@@ -40,6 +40,12 @@ class Hdf5Adapter(FilterbankAdapter):
     parser_name = "h5py.filterbank"
     parser_version = f"{h5py.__version__} (hdf5plugin {hdf5plugin.version})"
 
+    def cut_off_warning(
+        self, file_path: Path, header: dict[str, Any], n_ints: int | None
+    ) -> str | None:
+        """Never: HDF5 records its own length, so a cut-off file does not open at all."""
+        return None
+
     def read_header(self, file_path: Path) -> tuple[dict[str, Any], int | None]:
         """Read the header attributes of the 'data' array and its number of time samples."""
         try:
