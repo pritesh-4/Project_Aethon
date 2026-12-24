@@ -1,5 +1,6 @@
 """Automated tests for Multi-Cadence Verification (REQ-RFI-01) and RFI Rules (REQ-RFI-02, 03)."""
 
+import numpy as np
 import pytest
 
 from app.analysis.cadence import (
@@ -264,3 +265,34 @@ def test_close_unrelated_carriers_are_not_a_comb() -> None:
         for others in (irregular, regular)
     ]
     assert ids == [[], ["RULE_HARMONIC_COMB"]]
+
+
+def _is_comb(frequency_hz: float, others: list[float]) -> bool:
+    result = evaluate_terrestrial_rfi_rules("c", frequency_hz, 0.3, None, None, others)
+    return "RULE_HARMONIC_COMB" in result.matched_rule_ids
+
+
+@pytest.mark.parametrize("span_hz", [2e3, 2e5, 1e7])
+@pytest.mark.parametrize("count", [3, 4, 10])
+def test_random_carriers_are_not_a_comb(span_hz: float, count: int) -> None:
+    """Regression: the nearest carrier confirmed itself, so one coincidence made a comb."""
+    rng = np.random.default_rng(1)
+    matches = sum(
+        _is_comb(8.4213e9, list(8.4213e9 + rng.uniform(-span_hz, span_hz, count)))
+        for _ in range(500)
+    )
+    assert matches <= 5
+
+
+@pytest.mark.parametrize("spacing_hz", [60.0, 1e3, 1e6])
+def test_real_combs_match_from_four_carriers(spacing_hz: float) -> None:
+    f0 = 8.4213e9
+    for first in (-3, -1, 0):  # the signal may be any tooth
+        teeth = [f0 + k * spacing_hz for k in range(first, first + 5) if k != 0]
+        assert _is_comb(f0, teeth[:3])
+        assert _is_comb(f0, teeth)
+        assert _is_comb(f0, [*teeth, f0 + 7.37 * spacing_hz])
+        assert not _is_comb(f0, teeth[:2])
+        assert not _is_comb(f0, [*teeth[:2], f0 + 7.37 * spacing_hz, f0 + 9.61 * spacing_hz])
+    # The same neighbour detected three times is no pattern
+    assert not _is_comb(f0, [f0 + spacing_hz] * 3)
