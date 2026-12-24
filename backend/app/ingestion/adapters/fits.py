@@ -7,6 +7,7 @@ import astropy.io.fits as fits
 from astropy.coordinates import Angle
 from astropy.time import Time
 
+from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter, sanitize_header_value
 from app.ingestion.exceptions import (
     InvalidFileContentError,
@@ -14,6 +15,8 @@ from app.ingestion.exceptions import (
 )
 from app.ingestion.models import ParsedObservation
 from app.schemas.observations import Provenance, ScientificMetadata
+
+logger = get_logger("ingestion.adapters.fits")
 
 
 def _convert_frequency_to_mhz(val: float, unit: str | None) -> tuple[float, str]:
@@ -368,7 +371,8 @@ class FitsBinTableParser:
                         n_chans=nchans,
                     )
             except Exception as e:
-                warnings.append(f"Failed to inspect DAT_FREQ column: {e}")
+                logger.warning("DAT_FREQ column is unreadable: %r", e)
+                warnings.append("The channel frequencies (DAT_FREQ) could not be read.")
         elif "CHAN_BW" in header and "CTR_FREQ" in header and nchans:
             chan_bw = float(header["CHAN_BW"])
             ctr_freq = float(header["CTR_FREQ"])
@@ -509,9 +513,10 @@ class FitsAdapter(BaseFormatAdapter):
         self.image_parser = FitsSpectralImageParser()
         self.bintable_parser = FitsBinTableParser()
 
-    def parse(self, file_path: Path) -> ParsedObservation:
+    def parse(self, file_path: Path, name: str | None = None) -> ParsedObservation:
         """Inspect FITS container structure and delegate to appropriate layout parser."""
         file_str = str(file_path.resolve())
+        name = name or file_path.name
 
         try:
             # Memory-mapped header inspection without reading large array payloads
@@ -519,7 +524,7 @@ class FitsAdapter(BaseFormatAdapter):
                 for hdu in hdul:
                     if hdu.fileinfo()["datLoc"] + hdu.size > file_path.stat().st_size:
                         raise InvalidFileContentError(
-                            "This FITS file is cut off: its data ends early. "
+                            f"'{name}' is cut off: its data ends early. "
                             "Download it again and upload the complete file."
                         )
 
@@ -539,7 +544,7 @@ class FitsAdapter(BaseFormatAdapter):
                 ]
                 raise UnsupportedFitsLayoutError(
                     message=(
-                        f"FITS file '{file_path.name}' does not contain a supported "
+                        f"FITS file '{name}' does not contain a supported "
                         f"radio observation layout. Found HDUs: {', '.join(hdu_summary)}. "
                         "Supported layouts are: 1) Radio Spectral Image (NAXIS>=2 with "
                         "frequency axis) or 2) Radio Binary Table (e.g., PSRFITS/SDFITS "
@@ -551,4 +556,8 @@ class FitsAdapter(BaseFormatAdapter):
         except InvalidFileContentError:
             raise
         except Exception as e:
-            raise InvalidFileContentError(f"Failed to read FITS container structure: {e}") from e
+            logger.warning("FITS file %s is unreadable: %r", name, e)
+            raise InvalidFileContentError(
+                f"'{name}' cannot be read as a FITS file. It may be cut off, damaged or another "
+                "kind of file. Download the file again and upload the new copy."
+            ) from e

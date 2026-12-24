@@ -9,10 +9,13 @@ from astropy.time import Time
 from blimpy import Waterfall
 from blimpy.io.sigproc import is_filterbank, len_header
 
+from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter, sanitize_header_value
 from app.ingestion.exceptions import InvalidFileContentError
 from app.ingestion.models import ParsedObservation
 from app.schemas.observations import Provenance, ScientificMetadata
+
+logger = get_logger("ingestion.adapters.filterbank")
 
 # Canonical SIGPROC telescope identifiers
 SIGPROC_TELESCOPES: dict[int, str] = {
@@ -39,32 +42,24 @@ class FilterbankAdapter(BaseFormatAdapter):
     parser_name = "blimpy.filterbank"
     parser_version = getattr(blimpy, "__version__", "unknown")
 
-    def read_header(self, file_path: Path) -> tuple[dict[str, Any], int | None]:
+    def read_header(self, file_path: Path, name: str) -> tuple[dict[str, Any], int | None]:
         """Return the header keywords and the number of time samples, without reading data."""
         file_str = str(file_path.resolve())
-
-        # Preliminary structural check
         try:
-            if not is_filterbank(file_str):
-                raise InvalidFileContentError(
-                    f"File '{file_path.name}' does not contain a valid "
-                    "SIGPROC filterbank header marker."
-                )
-
+            is_fil = is_filterbank(file_str)
+            # load_data=False reads the header only
+            wf = Waterfall(file_str, load_data=False) if is_fil else None
         except Exception as e:
-            if isinstance(e, InvalidFileContentError):
-                raise
+            logger.warning("Filterbank header of %s is unreadable: %r", name, e)
             raise InvalidFileContentError(
-                f"Failed to inspect filterbank header structure: {e}"
+                f"The filterbank header of '{name}' is damaged or incomplete. "
+                "Download the file again and upload the new copy."
             ) from e
-
-        # Header extraction using load_data=False for memory conservation
-        try:
-            wf = Waterfall(file_str, load_data=False)
-        except Exception as e:
+        if wf is None:
             raise InvalidFileContentError(
-                f"Failed to parse filterbank header via blimpy: {e}"
-            ) from e
+                f"'{name}' has no filterbank header, so it is not a SIGPROC .fil file. "
+                "Check that you chose the right file."
+            )
 
         header: dict[str, Any] = getattr(wf, "header", {}) or {}
         n_ints: int | None = None
@@ -90,9 +85,9 @@ class FilterbankAdapter(BaseFormatAdapter):
             "If you expected more, download the file again."
         )
 
-    def parse(self, file_path: Path) -> ParsedObservation:
+    def parse(self, file_path: Path, name: str | None = None) -> ParsedObservation:
         """Extract metadata from the header without loading raw spectral arrays into RAM."""
-        header, n_ints = self.read_header(file_path)
+        header, n_ints = self.read_header(file_path, name or file_path.name)
         cut_off = self.cut_off_warning(file_path, header, n_ints)
         warnings: list[str] = [cut_off] if cut_off else []
 

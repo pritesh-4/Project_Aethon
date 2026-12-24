@@ -335,7 +335,7 @@ class DatasetImportService:
 
             # 7. Scientific parsing & metadata extraction
             logger.info("Parsing imported file %s with %s adapter", clean_filename, format_code)
-            parsed = adapter.parse(temp_path)
+            parsed = adapter.parse(temp_path, clean_filename)
 
             # 8. Create internal record
             obs_id = str(uuid.uuid4())
@@ -393,8 +393,10 @@ class DatasetImportService:
                 except Exception:
                     pass
             logger.exception("Failed remote observation import from %s: %s", url, e)
+            # A ValueError here is one of our own link checks, written for the user
+            reason = str(e) if isinstance(e, ValueError) else "Check the link and try again."
             raise InvalidFileContentError(
-                message=f"Failed to stream and ingest remote observation: {e}",
+                message=f"'{clean_filename}' could not be downloaded and stored. {reason}",
                 details={"url": url, "filename": clean_filename},
             ) from e
 
