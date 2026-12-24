@@ -209,6 +209,9 @@ class AnalysisResult(BaseModel):
         default=None,
         description="Significant drift track being measured; None if nothing rose above the noise",
     )
+    track_integration_time_s: float | None = Field(
+        default=None, description="Time over which the track's SNR was summed"
+    )
     trajectory: FrequencyTrajectory = Field(..., description="Extracted frequency ridge trajectory")
     drift_estimate: DriftFitResult = Field(
         ..., description="Linear drift regression fit and errors"

@@ -156,6 +156,13 @@ class AnalysisService:
         elif drift_estimate.sample_count < cfg.drift_estimation.min_points:
             drift_estimate = _drift_from_track(track, time_axis, frequency_axis, drift_estimate)
 
+        step_s = time_axis.sampling_interval_seconds
+        integration_time_s = (
+            round((track.time_stop - track.time_start) * step_s, 6)
+            if track is not None and step_s is not None
+            else None
+        )
+
         # 3. Optional drift search
         drift_search_result = None
         if cfg.drift_search.enabled:
@@ -229,6 +236,7 @@ class AnalysisService:
             analysis_run_id=analysis_run_id,
             target_region=target_region,
             track=track,
+            track_integration_time_s=integration_time_s,
             trajectory=trajectory,
             drift_estimate=drift_estimate,
             drift_search=drift_search_result,
