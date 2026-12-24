@@ -21,18 +21,18 @@ def _convert_frequency_to_mhz(val: float, unit: str | None) -> tuple[float, str]
     if not unit:
         # If value is > 1e6 without unit, radio convention typically implies Hz
         if abs(val) >= 1e6:
-            return round(val / 1e6, 8), "MHz (inferred from Hz)"
+            return val / 1e6, "MHz (inferred from Hz)"
         return val, "MHz"
 
     u = unit.strip().lower()
     if u in ("hz", "hertz"):
-        return round(val / 1e6, 8), "MHz"
+        return val / 1e6, "MHz"
     if u in ("khz", "kilohertz"):
-        return round(val / 1e3, 8), "MHz"
+        return val / 1e3, "MHz"
     if u in ("mhz", "megahertz"):
         return val, "MHz"
     if u in ("ghz", "gigahertz"):
-        return round(val * 1e3, 8), "MHz"
+        return val * 1e3, "MHz"
     return val, unit
 
 
@@ -139,12 +139,14 @@ class FitsSpectralImageParser:
             cunit = header.get(f"CUNIT{freq_axis}")
 
             if raw_crval is not None and raw_cdelt is not None and nchans > 0:
-                f_ref_mhz, u_notes = _convert_frequency_to_mhz(
-                    float(raw_crval), str(cunit) if cunit else None
-                )
-                df_mhz, _ = _convert_frequency_to_mhz(
-                    float(raw_cdelt), str(cunit) if cunit else None
-                )
+                unit = str(cunit) if cunit else None
+                f_ref_mhz, u_notes = _convert_frequency_to_mhz(float(raw_crval), unit)
+                if "inferred" in u_notes:
+                    # The step is too small to infer from, and it shares the reference's unit
+                    unit = "Hz"
+                df_mhz, _ = _convert_frequency_to_mhz(float(raw_cdelt), unit)
+                # CRVAL belongs to channel CRPIX, counted from 1; the reference is channel 1
+                f_ref_mhz -= (float(header.get(f"CRPIX{freq_axis}", 1.0)) - 1.0) * df_mhz
                 if "inferred" in u_notes:
                     warnings.append(
                         f"Frequency units inferred as {u_notes} based on reference value."

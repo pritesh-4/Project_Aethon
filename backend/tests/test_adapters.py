@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import astropy.io.fits as fits
+import numpy as np
 import pytest
 
 from app.ingestion.adapters.base import BaseFormatAdapter
@@ -212,3 +214,28 @@ def test_fits_adapter_rejects_corrupted_file(tmp_path: Path) -> None:
         adapter.parse(corrupt_fits)
 
     assert "fits" in exc_info.value.message.lower()
+
+
+def _fits_image(path: Path, **cards: object) -> Path:
+    """A 16 (time) x 64 (frequency) image with only the given header cards."""
+    hdu = fits.PrimaryHDU(np.ones((16, 64), dtype=np.float32))
+    hdu.header.update(cards)
+    hdu.writeto(path)
+    return path
+
+
+def test_fits_step_uses_the_unit_inferred_for_the_reference(tmp_path: Path) -> None:
+    """Regression: 1.42e9 became 1420 MHz while a step of 2.79 stayed 2.79 MHz."""
+    path = _fits_image(tmp_path / "a.fits", CTYPE1="FREQ", CRVAL1=1.42e9, CDELT1=2.7939677)
+    meta = FitsAdapter().parse(path).metadata
+    assert meta.frequency_reference_mhz == pytest.approx(1420.0)
+    assert meta.channel_spacing_mhz == pytest.approx(2.7939677e-6, rel=1e-9)
+
+
+def test_fits_reference_channel_is_not_always_the_first(tmp_path: Path) -> None:
+    path = _fits_image(
+        tmp_path / "b.fits", CTYPE1="FREQ", CUNIT1="MHz", CRVAL1=1420.0, CDELT1=0.5, CRPIX1=33.0
+    )
+    meta = FitsAdapter().parse(path).metadata
+    assert meta.frequency_reference_mhz == pytest.approx(1404.0)
+    assert meta.frequency_max_mhz == pytest.approx(1404.0 + 63 * 0.5 + 0.25)
