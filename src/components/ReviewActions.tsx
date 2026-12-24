@@ -32,9 +32,12 @@ export function ReviewActions({ candidate, onReviewed }: ReviewActionsProps) {
   const [pending, setPending] = useState<CandidateStatus | null>(null);
   const [note, setNote] = useState('');
   const options = NEXT_STATUSES[candidate.status];
+  const groupRef = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
 
   const handleReview = (status: CandidateStatus) =>
     oncePer(candidate.candidate_id, async () => {
+      hadFocus.current = groupRef.current?.contains(document.activeElement) ?? false;
       setPending(status);
       try {
         const { candidate: updated } = await api.reviewCandidate(candidate.candidate_id, {
@@ -56,6 +59,14 @@ export function ReviewActions({ candidate, onReviewed }: ReviewActionsProps) {
       }
     });
 
+  // A button that saves is disabled and then replaced, which drops the keyboard focus. It goes to
+  // the group, not to a new button, so that a held Enter cannot decide again.
+  useEffect(() => {
+    if (pending || !hadFocus.current) return;
+    hadFocus.current = false;
+    if (document.activeElement === document.body) groupRef.current?.focus({ preventScroll: true });
+  }, [pending]);
+
   const pressRef = useRef<(index: number) => void>(undefined);
   useEffect(() => {
     pressRef.current = (index) => options[index] && void handleReview(options[index]);
@@ -70,7 +81,7 @@ export function ReviewActions({ candidate, onReviewed }: ReviewActionsProps) {
   }, []);
 
   return (
-    <div className="space-y-2.5">
+    <div ref={groupRef} role="group" aria-label="Decision" tabIndex={-1} className="space-y-2.5">
       <label className="block text-[13px]">
         <span className="text-ink-secondary">Note for this decision (optional)</span>
         <textarea
