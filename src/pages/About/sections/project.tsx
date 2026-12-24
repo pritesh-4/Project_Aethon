@@ -110,6 +110,18 @@ const PHASES: {
     kind: 'done',
   },
   {
+    title: 'Comparison with the motion of the Earth',
+    desc: 'The drift that the motion of the Earth alone would cause, next to the measured one.',
+    status: 'Completed',
+    kind: 'done',
+  },
+  {
+    title: 'Guided ON/OFF demo',
+    desc: 'Six simulated files and five steps that show what each check decides.',
+    status: 'Completed',
+    kind: 'done',
+  },
+  {
     title: 'Benchmark on real recordings',
     desc: 'Signals added to telescope data, with recovery by strength and drift.',
     status: 'Planned',
@@ -179,7 +191,7 @@ export const PROJECT_SECTIONS: ReaderSection[] = [
     id: 'roadmap',
     label: 'Roadmap',
     title: 'What is done and what is open',
-    lead: 'Nine steps; the first five are complete.',
+    lead: `${PHASES.length} steps; the first ${PHASES.filter(({ kind }) => kind === 'done').length} are complete.`,
     body: (
       <div className="scroll">
         <table>

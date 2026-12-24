@@ -43,6 +43,18 @@ Vite writes the value into the build, so change it and then deploy again. If the
 
 `vercel.json` sends every path except `/api/` to `index.html`, so that links such as `/candidates` work after a reload.
 
+## The live demo
+
+The [live demo](https://aethon-eight-chi.vercel.app) runs its frontend on Vercel and its backend on the free plan of Render. That plan is enough to try the app, but it does not meet the requirements above:
+
+- The service sleeps after a quiet time. The first request then takes about a minute.
+- There is no persistent disk. Each deployment and restart clears all observations and candidates.
+- Memory is limited to 537 MB (512 MiB). The service uses about 250 to 300 MB when idle. The highest reading while the simulated ON/OFF set was loaded and searched was 414 MB.
+
+Settings on Render: root directory `backend/`, start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`, one instance. A push to `main` deploys both parts. Render waits for the GitHub checks first.
+
+Before a presentation, open the site a few minutes early and load the ON/OFF set. The first search of its three files takes about a minute there.
+
 ## Check the result
 
 ```bash

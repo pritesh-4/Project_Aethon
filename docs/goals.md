@@ -2,6 +2,13 @@
 
 A radio file goes in, the whole file is searched, and every candidate comes out with evidence a scientist can check.
 
+> These are the original aims, kept as they were set. They are not a list of finished features: the [README](../README.md) says what works and how well. Plans that changed are in [decisions.md](decisions.md). The main differences today:
+>
+> - The blc1 case study uses simulated data, not the recording (ADR-007).
+> - Neural networks take no part in the score (ADR-007).
+> - The benchmark adds signals to simulated noise, not to real telescope data.
+> - The offline demos are a simulated ON/OFF set, a simulated beacon and a small crop of a real Green Bank recording (ADR-012).
+
 ## 1. Vision
 
 **AETHON** is an instrument-grade radio astronomy analysis console and neural candidate discovery system. Built for rigorous SETI (Search for Extraterrestrial Intelligence) investigation, it bridges the gap between raw gigabyte-scale telescope filterbank data and actionable scientific intelligence. AETHON ingests real observations from the Breakthrough Listen Open Data Archive (Green Bank and Parkes telescopes), isolates anomalous narrowband drifting signals, performs interactive Doppler drift-rate estimation and de-Doppler correction, mitigates Radio Frequency Interference (RFI) via explainable multi-cadence logic, scores candidates through layered physical, statistical, and neural models, and generates publication-grade scientific dossiers—all while maintaining uncompromising scientific honesty and the disciplined _Direction H_ (Paper Research Desk + Midnight Instrument) aesthetic.

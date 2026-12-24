@@ -84,3 +84,39 @@
 - **Context:** The landing page was a three.js film. It needed a graphics card, showed a plain still image without one, and did not look like the rest of the app.
 - **Decision:** One 2D canvas draws a continuous ink picture in the app's colours, built from three public-domain Japanese prints and drawn layers. A gold light, the signal, links every scene. The waves trace a real recording, and the last night scene shrinks into a real screenshot of the app.
 - **Consequences:** three.js is gone, and the picture no longer needs a graphics card. The screenshot has to be retaken when the Analysis page changes visibly.
+
+---
+
+## ADR-010: The Earth's Motion Is Shown, Not Scored
+
+- **Date:** 2026-12-24
+- **Context:** A drift rate alone says little. A distant transmitter of constant frequency still drifts for us, because the telescope moves with the Earth.
+- **Decision:** The server computes this drift from the telescope, the sky position and the time in the file. The Analysis page shows it next to the measured one and says whether they agree within the uncertainty. If something is missing, it says what. The result does not change the score.
+- **Consequences:** Agreement is not evidence of origin, because a transmitter can have a drift of its own. Files without a known telescope or position get no comparison.
+
+---
+
+## ADR-011: Look-Alikes Are Searched on Request, in One File
+
+- **Date:** 2026-12-24
+- **Context:** blc1 passed the ON/OFF test. It was explained by related signals at other frequencies, some with the opposite drift.
+- **Decision:** A person can search the file of a candidate for signals with the same or exactly the opposite drift. The result is a list for that person and does not change the score. The allowance for rounding is wide, because a wrong "none found" makes a signal look cleaner than it is.
+- **Consequences:** Unrelated signals match by chance more often: 730 instead of 546 of 5,760 simulated ones. Missed pairs fell from 3.3% to 0.7%. Relatives outside the file are not found.
+
+---
+
+## ADR-012: The Main Demo Is a Simulated ON/OFF Set with a Guide
+
+- **Date:** 2026-12-24
+- **Context:** The beacon demo drifts by about 30 kHz per second, far faster than any real signal, and a single file cannot show the ON/OFF test.
+- **Decision:** Six simulated files have the resolution of real Breakthrough Listen files. A guide in five steps follows three signals: one passes every check, one fails the ON/OFF test, and one passes it but has look-alikes. A test fixes these outcomes on the unchanged pipeline.
+- **Consequences:** The detectors must not be tuned to the demo. A change that breaks its test has to be explained, not hidden by new demo data.
+
+---
+
+## ADR-013: Rules That Remove Hits Need Enough Data
+
+- **Date:** 2026-12-24
+- **Context:** Steep band edges made false hits in 32 of 40 noise files with 64 time samples. A rule that drops dim, constant windows removes them. With 16 samples, the length of many Breakthrough Listen files, it also dropped most faint signals at the edges. The rule for frequency combs matched up to 11% of random sets of carriers.
+- **Decision:** The band-edge rule works only from 64 time samples up. A comb needs four carriers in line and must fit better than chance allows.
+- **Consequences:** Short files keep their false hits at steep edges: a person can reject a false hit, but nobody sees a signal that was dropped. A real comb of three carriers is not marked. All of this was measured on simulated data only.

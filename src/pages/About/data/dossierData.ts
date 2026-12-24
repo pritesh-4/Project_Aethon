@@ -105,6 +105,22 @@ export const IMPLEMENTATION_MATRIX: ImplementationItem[] = [
     notes: 'On request, searches the file of a candidate for other signals with the same or exactly the opposite drift. It covers one file at a time and does not change the score.',
   },
   {
+    component: 'Comparison with the motion of the Earth',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Backend and /analysis',
+    evidence: 'backend/app/pipeline/earth_motion.py',
+    notes: 'Shows the drift that the motion of the Earth alone would cause. It needs the telescope, the sky position and the time from the file, and does not change the score.',
+  },
+  {
+    component: 'Guided ON/OFF demo',
+    category: 'implemented',
+    categoryLabel: 'Implemented',
+    scope: 'Backend and /discover',
+    evidence: 'backend/app/datasets/on_off_set.py, src/components/Guide.tsx',
+    notes: 'Six simulated files and a guide in five steps that follow three planted signals through the checks.',
+  },
+  {
     component: 'Multi-beam comparison',
     category: 'future',
     categoryLabel: 'Future research',

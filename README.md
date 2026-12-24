@@ -20,6 +20,8 @@ It is a research prototype. It does not decide what a signal is, and a high scor
 - **Measures** the drift rate of each signal in Hz/s, with its uncertainty.
 - **Checks** for known interference: transmitter bands, clock harmonics, frequency combs of four or more carriers and signals without drift.
 - **Compares** ON and OFF pointings. A signal that is still there when the telescope looks elsewhere does not come from the target.
+- **Compares** the drift of a signal with the drift that the motion of the Earth alone would cause.
+- **Looks** for look-alikes on request: other signals in the same file with the same or exactly the opposite drift, as ground equipment often makes them.
 - **Ranks** candidates from 0 to 100 and shows how each score came about.
 - **Records** your review and exports a dossier as JSON or PDF, or the candidate list as CSV.
 - **Shows** everything stored on one page: a sky map, the frequencies covered, signal strength against drift, and what still needs a review.
@@ -48,7 +50,7 @@ The blc1 page shows why the ON/OFF test alone is not enough, using simulated dat
 
 ## Get started
 
-To look around first, open the [live demo](https://aethon-eight-chi.vercel.app). It is shared and has no accounts: anyone can see, change or delete what is stored there, so do not upload anything private.
+To look around first, open the [live demo](https://aethon-eight-chi.vercel.app). It is shared and has no accounts: anyone can see, change or delete what is stored there, so do not upload anything private. After a quiet time the server sleeps: the first visit then takes about a minute, and what was stored is gone.
 
 To run AETHON yourself, you need Node.js 22 or newer and Python 3.11 or newer.
 
@@ -88,6 +90,10 @@ Open **Discover** and load one of the three demos. None of them needs an interne
 
 Start with the ON/OFF set. All its signals are made up, so the one that passes every check is no detection either.
 
+![Step 2 of the guide: the ON/OFF test shows one signal only on target and one that also appears off target](docs/images/guide.webp)
+
+_Step 2 of the guide. The second signal also appears when the telescope points away, so its score falls._
+
 ## How well it works
 
 `backend/scripts/run_benchmark_evaluation.py` tests the detectors on 25 small simulated files: 15 contain a total of 17 signals, and 10 contain only noise.
@@ -112,7 +118,7 @@ These are simulated signals in simulated noise. The numbers do not show how AETH
 - `.fil` files with 1-, 2- or 4-bit samples cannot be read.
 - Uploads are limited to 100 MB and archive imports to 80 MiB.
 - The ON/OFF test reads at most the first 512 time samples of each pointing.
-- The search for related signals at other frequencies, the step that explained blc1, covers one file at a time and only signals with the same or exactly the opposite drift. A look-alike that moves only two or three channels during the file can be missed. The search does not change the score.
+- The search for related signals at other frequencies, the step that explained blc1, covers one file at a time and only signals with the same or exactly the opposite drift. A look-alike that moves only two or three channels during the file can be missed, and unrelated signals can match by chance. The search does not change the score.
 - Drift rates are as seen from the telescope. They are not corrected for the motion of the Earth. The Analysis page shows the drift that this motion alone would cause, if the file names the telescope, the sky position and the time.
 - A short burst gets no drift rate, and a faint signal that is on for only part of the time may get none either.
 - The shape of the receiver band can still produce false signals. In files with fewer than 64 time samples, steep band edges do so often. In longer files of simulated noise, 7 or 8 of 20 with a very sharp drop at the edges had some. So did all 20 files with a narrow bump in the sensitivity, and all 20 long files with ripples in it.
