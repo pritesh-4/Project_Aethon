@@ -119,6 +119,12 @@ export const RunSummarySchema = z.object({
   candidates_saved: z.number().int(),
   is_synthetic: z.boolean(),
   duration_seconds: z.number(),
+  // Drifts were searched up to max in both directions; above full strength a signal is smeared
+  // and found less easily. Runs saved before this was recorded lack the key.
+  drift_range_searched: z
+    .object({ max_hz_per_s: z.number(), full_strength_up_to_hz_per_s: z.number() })
+    .nullable()
+    .optional(),
 });
 export type RunSummary = z.infer<typeof RunSummarySchema>;
 

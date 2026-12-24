@@ -4,12 +4,18 @@ import assert from 'node:assert/strict';
 import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
 import { driftAxis } from '../src/lib/earthMotion.ts';
 import { formatOffset, matchCount, stripPosition } from '../src/lib/lookAlikes.ts';
+import { searchedDrift } from '../src/lib/runs.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
 import { sortRows } from '../src/lib/sort.ts';
 import { flattenBand, profiles } from '../src/lib/spectrogram.ts';
 import { candidatesCsv } from '../src/pages/Candidates/csv.ts';
-import { EarthMotionSchema, LookAlikesSchema, type Candidate } from '../src/types/schemas.ts';
+import {
+  EarthMotionSchema,
+  LookAlikesSchema,
+  RunSummarySchema,
+  type Candidate,
+} from '../src/types/schemas.ts';
 
 const near = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not near ${expected}`);
@@ -206,4 +212,24 @@ test('The frequency strip places only what lies in the searched range', () => {
   assert.equal(matchCount(1, 1), '1 look-alike found.');
   assert.equal(matchCount(36, 20), '36 look-alikes found. Only 20 of them are shown.');
   assert.match(matchCount(null, 0), /unknown/);
+});
+
+test('The searched drift range is shown only when a run recorded it', () => {
+  const summary = {
+    tiles_scanned: 1,
+    cells_scanned: 2240,
+    windows_evaluated: 1,
+    windows_flagged: 0,
+    hits_found: 0,
+    hits_not_promoted: 0,
+    candidates_saved: 0,
+    is_synthetic: false,
+    duration_seconds: 1,
+  };
+  const range = { max_hz_per_s: 5930.73977, full_strength_up_to_hz_per_s: 2664.535259 };
+  const present = RunSummarySchema.parse({ ...summary, drift_range_searched: range });
+  assert.deepEqual(searchedDrift(present), { max: '±5,930 Hz/s', fullStrength: '±2,660 Hz/s' });
+  const empty = RunSummarySchema.parse({ ...summary, drift_range_searched: null });
+  assert.equal(searchedDrift(empty), null);
+  assert.equal(searchedDrift(RunSummarySchema.parse(summary)), null);
 });

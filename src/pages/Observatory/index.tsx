@@ -17,7 +17,7 @@ import { EmptyState, LoadError, Notice, Skeleton } from '@/components/ui/states.
 import { candidateFacts, formatMHz } from '@/lib/candidates.ts';
 import { bandOf, durationSeconds, formatDuration, formatUtc, nameOf } from '@/lib/observations.ts';
 import { refreshRecords, useFreshRecords } from '@/lib/records.ts';
-import { stageOf } from '@/lib/runs.ts';
+import { searchedDrift, stageOf } from '@/lib/runs.ts';
 import { useAnalysisRun } from '@/lib/useAnalysisRun.ts';
 import type { AnalysisRun, ObservationRecordResponse } from '@/types/schemas.ts';
 
@@ -27,12 +27,15 @@ const count = (value: number | null | undefined) =>
 function RunFacts({ run }: { run: AnalysisRun | null }) {
   const summary = run?.results_summary;
   if (!summary) return <p className="text-ink-secondary">No finished run to show.</p>;
+  const drift = searchedDrift(summary);
   return (
     <>
       <FactList
         rows={[
           ['Finished', run.completed_at ? formatUtc(run.completed_at) : 'Not recorded'],
           ['Values searched', count(summary.cells_scanned)],
+          ['Drift searched', drift?.max ?? 'Not recorded'],
+          ['Full strength up to', drift?.fullStrength ?? 'Not recorded'],
           ['Windows checked', count(summary.windows_evaluated)],
           ['Windows flagged', count(summary.windows_flagged)],
           ['Signals found', count(summary.hits_found)],
