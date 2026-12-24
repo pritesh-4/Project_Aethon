@@ -207,11 +207,13 @@ export default function AnalysisPage() {
           </div>
         ) : (
           <p className="text-ink-secondary">
-            No candidate was found in this observation yet.{' '}
+            {observation.last_analyzed_at
+              ? 'The last search of this observation found no signal.'
+              : 'This observation has not been searched yet.'}{' '}
             <Link to={`/observatory?id=${observation.id}`} className="link">
-              Run an analysis
-            </Link>{' '}
-            to search it.
+              {observation.last_analyzed_at ? 'Search it again' : 'Run an analysis'}
+            </Link>
+            .
           </p>
         )}
       </div>
