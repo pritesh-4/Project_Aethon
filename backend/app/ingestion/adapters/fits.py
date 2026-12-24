@@ -7,6 +7,7 @@ import astropy.io.fits as fits
 from astropy.coordinates import Angle
 from astropy.time import Time
 
+from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter, sanitize_header_value
 from app.ingestion.exceptions import (
     InvalidFileContentError,
@@ -15,24 +16,26 @@ from app.ingestion.exceptions import (
 from app.ingestion.models import ParsedObservation
 from app.schemas.observations import Provenance, ScientificMetadata
 
+logger = get_logger("ingestion.adapters.fits")
+
 
 def _convert_frequency_to_mhz(val: float, unit: str | None) -> tuple[float, str]:
     """Normalize frequency value to MHz according to header unit string."""
     if not unit:
         # If value is > 1e6 without unit, radio convention typically implies Hz
         if abs(val) >= 1e6:
-            return round(val / 1e6, 8), "MHz (inferred from Hz)"
+            return val / 1e6, "MHz (inferred from Hz)"
         return val, "MHz"
 
     u = unit.strip().lower()
     if u in ("hz", "hertz"):
-        return round(val / 1e6, 8), "MHz"
+        return val / 1e6, "MHz"
     if u in ("khz", "kilohertz"):
-        return round(val / 1e3, 8), "MHz"
+        return val / 1e3, "MHz"
     if u in ("mhz", "megahertz"):
         return val, "MHz"
     if u in ("ghz", "gigahertz"):
-        return round(val * 1e3, 8), "MHz"
+        return val * 1e3, "MHz"
     return val, unit
 
 
@@ -120,6 +123,13 @@ class FitsSpectralImageParser:
                 freq_axis = 2
                 time_axis = 1
 
+        if (freq_axis or 1) != 1 or (time_axis or 2) != 2:
+            raise UnsupportedFitsLayoutError(
+                f"This FITS image has frequency on axis {freq_axis or 'unknown'} and time on axis "
+                f"{time_axis or 'unknown'}. AETHON reads frequency on axis 1 and time on axis 2. "
+                "Reorder the axes and upload the file again."
+            )
+
         # Extract frequency parameters
         nchans: int | None = None
         f_ref_mhz: float | None = None
@@ -139,12 +149,14 @@ class FitsSpectralImageParser:
             cunit = header.get(f"CUNIT{freq_axis}")
 
             if raw_crval is not None and raw_cdelt is not None and nchans > 0:
-                f_ref_mhz, u_notes = _convert_frequency_to_mhz(
-                    float(raw_crval), str(cunit) if cunit else None
-                )
-                df_mhz, _ = _convert_frequency_to_mhz(
-                    float(raw_cdelt), str(cunit) if cunit else None
-                )
+                unit = str(cunit) if cunit else None
+                f_ref_mhz, u_notes = _convert_frequency_to_mhz(float(raw_crval), unit)
+                if "inferred" in u_notes:
+                    # The step is too small to infer from, and it shares the reference's unit
+                    unit = "Hz"
+                df_mhz, _ = _convert_frequency_to_mhz(float(raw_cdelt), unit)
+                # CRVAL belongs to channel CRPIX, counted from 1; the reference is channel 1
+                f_ref_mhz -= (float(header.get(f"CRPIX{freq_axis}", 1.0)) - 1.0) * df_mhz
                 if "inferred" in u_notes:
                     warnings.append(
                         f"Frequency units inferred as {u_notes} based on reference value."
@@ -359,7 +371,8 @@ class FitsBinTableParser:
                         n_chans=nchans,
                     )
             except Exception as e:
-                warnings.append(f"Failed to inspect DAT_FREQ column: {e}")
+                logger.warning("DAT_FREQ column is unreadable: %r", e)
+                warnings.append("The channel frequencies (DAT_FREQ) could not be read.")
         elif "CHAN_BW" in header and "CTR_FREQ" in header and nchans:
             chan_bw = float(header["CHAN_BW"])
             ctr_freq = float(header["CTR_FREQ"])
@@ -500,13 +513,21 @@ class FitsAdapter(BaseFormatAdapter):
         self.image_parser = FitsSpectralImageParser()
         self.bintable_parser = FitsBinTableParser()
 
-    def parse(self, file_path: Path) -> ParsedObservation:
+    def parse(self, file_path: Path, name: str | None = None) -> ParsedObservation:
         """Inspect FITS container structure and delegate to appropriate layout parser."""
         file_str = str(file_path.resolve())
+        name = name or file_path.name
 
         try:
             # Memory-mapped header inspection without reading large array payloads
             with fits.open(file_str, memmap=True) as hdul:
+                for hdu in hdul:
+                    if hdu.fileinfo()["datLoc"] + hdu.size > file_path.stat().st_size:
+                        raise InvalidFileContentError(
+                            f"'{name}' is cut off: its data ends early. "
+                            "Download it again and upload the complete file."
+                        )
+
                 # 1. Try Radio Spectral Image parser
                 can_image, img_idx = self.image_parser.can_parse(hdul)
                 if can_image:
@@ -523,7 +544,7 @@ class FitsAdapter(BaseFormatAdapter):
                 ]
                 raise UnsupportedFitsLayoutError(
                     message=(
-                        f"FITS file '{file_path.name}' does not contain a supported "
+                        f"FITS file '{name}' does not contain a supported "
                         f"radio observation layout. Found HDUs: {', '.join(hdu_summary)}. "
                         "Supported layouts are: 1) Radio Spectral Image (NAXIS>=2 with "
                         "frequency axis) or 2) Radio Binary Table (e.g., PSRFITS/SDFITS "
@@ -532,7 +553,11 @@ class FitsAdapter(BaseFormatAdapter):
                     details={"hdus": hdu_summary},
                 )
 
-        except UnsupportedFitsLayoutError:
+        except InvalidFileContentError:
             raise
         except Exception as e:
-            raise InvalidFileContentError(f"Failed to read FITS container structure: {e}") from e
+            logger.warning("FITS file %s is unreadable: %r", name, e)
+            raise InvalidFileContentError(
+                f"'{name}' cannot be read as a FITS file. It may be cut off, damaged or another "
+                "kind of file. Download the file again and upload the new copy."
+            ) from e

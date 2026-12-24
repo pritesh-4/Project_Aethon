@@ -116,3 +116,94 @@ def test_analysis_follows_the_signal_not_noise_peaks() -> None:
     quiet = AnalysisService().analyze_array(noise, "obs", *axes)
     assert quiet.track is None
     assert (quiet.drift_estimate.r_squared or 0.0) < 0.3
+
+
+def _receiver_noise(seed: int, n_t: int, n_f: int, kind: str) -> np.ndarray:
+    """Signal-free power whose noise grows with the receiver's gain."""
+    x = np.linspace(0, 1, n_f)
+    gain = {"rolloff": 0.2 + 0.8 * np.exp(-(((x - 0.5) / 0.28) ** 4)), "slope": 1 + 2 * x}[kind]
+    return np.random.default_rng(seed).chisquare(20, (n_t, n_f)) * gain
+
+
+@pytest.mark.parametrize("kind", ["rolloff", "slope"])
+@pytest.mark.parametrize("n_t", [16, 128])
+def test_uneven_receiver_gain_makes_no_tracks(kind: str, n_t: int) -> None:
+    for seed in range(5):
+        assert find_drift_tracks(_receiver_noise(seed, n_t, 1024, kind)) == []
+
+
+@pytest.mark.parametrize("n_t", [8, 12, 16])
+def test_few_time_samples_make_no_noisy_tracks(n_t: int) -> None:
+    for seed in range(20):
+        assert find_drift_tracks(np.random.default_rng(seed).normal(0, 1, (n_t, 1024))) == []
+
+
+def test_signals_do_not_raise_their_own_noise_level() -> None:
+    noise = np.random.default_rng(12).normal(100.0, 5.0, (64, 1024))
+    carrier, noisy_carrier, comb = noise.copy(), noise.copy(), noise.copy()
+    carrier[:, 500] += 15.0
+    noisy_carrier[:, 500:505] *= 1.2  # power that fluctuates more, not only stands higher
+    comb[:, 400:640:12] += 15.0
+    # A constant offset of 3 sigma over 64 rows sums to 24 sigma
+    assert find_drift_tracks(carrier)[0].integrated_snr == pytest.approx(24, abs=2.5)
+    assert find_drift_tracks(noisy_carrier)[0].integrated_snr > 25
+    assert find_drift_tracks(comb)[-1].integrated_snr > 20
+
+
+def test_a_masked_block_does_not_disturb_the_noise_level_beside_it() -> None:
+    data = _receiver_noise(3, 64, 1024, "slope")
+    data[:, 480:600] = np.nan
+    assert find_drift_tracks(data) == []
+
+
+@pytest.mark.parametrize("width", [3, 15])
+def test_a_burst_has_no_lasting_track(width: int) -> None:
+    lasting = 0
+    for seed in range(25):
+        data = np.random.default_rng(seed).normal(10.0, 1.0, (64, 512))
+        data[30:36, 200 : 200 + width] += 90.0 / width
+        lasting += any(t.is_lasting for t in find_drift_tracks(data))
+    assert lasting <= 1
+
+
+@pytest.mark.parametrize("pattern", ["steady", "second half", "blink"])
+def test_intermittent_signals_keep_their_track(pattern: str) -> None:
+    rows = np.arange(64)
+    on = {"steady": rows >= 0, "second half": rows >= 32, "blink": (rows // 8) % 2 == 0}[pattern]
+    kept = 0
+    for seed in range(20):
+        data = np.random.default_rng(seed).normal(10.0, 1.0, (64, 512))
+        data[rows, 200 + np.rint(20 * rows / 63).astype(int)] += 2.5 * on
+        tracks = [t for t in find_drift_tracks(data) if t.is_lasting]
+        kept += any(abs(t.drift_channels - 20) <= 3 for t in tracks)
+    assert kept >= 19
+
+
+def test_a_burst_has_no_measured_drift() -> None:
+    data = np.random.default_rng(1).normal(10.0, 1.0, (64, 512))
+    data[30:36, 200:215] += 6.0
+    result = AnalysisService().analyze_array(
+        data, "burst", TimeAxisModel(64, 1.0), FrequencyAxisModel(512, 1.42e9, 1000.0)
+    )
+    fit = result.drift_estimate
+    assert result.track is None
+    assert fit.drift_rate_hz_per_s is None
+    assert fit.drift_rate_index_slope is None
+    assert fit.uncertainty_hz_per_s is None
+
+
+@pytest.mark.parametrize("n_t", [16, 64])
+def test_quoted_drift_uncertainty_covers_the_real_error(n_t: int) -> None:
+    """Regression: a slow drift that stayed in few channels was quoted as exact."""
+    rows, width_hz, covered = np.arange(n_t), 3.0, 0
+    axes = TimeAxisModel(n_t, 1.0), FrequencyAxisModel(256, 1.42e9, width_hz)
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        rate, start = rng.uniform(-0.2, 0.2), 100 + rng.uniform(-0.5, 0.5)
+        data = rng.normal(0.0, 1.0, (n_t, 256))
+        data[rows, np.rint(start + rate * rows / width_hz).astype(int)] += 12.0
+        fit = AnalysisService().analyze_array(data, "slow", *axes).drift_estimate
+        assert fit.drift_rate_hz_per_s is not None and fit.uncertainty_hz_per_s is not None
+        assert fit.uncertainty_hz_per_s > 0
+        covered += abs(fit.drift_rate_hz_per_s - rate) <= 2 * fit.uncertainty_hz_per_s
+    assert covered >= 57  # 95% within two standard errors

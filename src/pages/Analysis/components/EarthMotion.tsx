@@ -8,11 +8,6 @@ import { api } from '@/lib/api.ts';
 import { formatDrift } from '@/lib/candidates.ts';
 import type { EarthMotion as Reply } from '@/types/schemas.ts';
 
-const LIMITS: Partial<Record<Reply['comparison'], string>> = {
-  consistent: 'A matching drift is not evidence of an extraterrestrial signal.',
-  different: 'A different drift does not rule a source out, because the source may move too.',
-};
-
 /** A size without a direction, so it gets no sign of its own. */
 const size = (value: number | null, prefix = '') =>
   value == null ? 'Unknown' : `${prefix}${Number(value.toPrecision(2))} Hz/s`;
@@ -45,7 +40,6 @@ function Comparison({ reply }: { reply: Reply }) {
           ['Telescope', reply.telescope ?? 'Unknown'],
         ]}
       />
-      {LIMITS[comparison] && <p className="text-[13px] text-attention-ink">{LIMITS[comparison]}</p>}
     </>
   );
 }

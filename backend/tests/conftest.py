@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Generator
 from pathlib import Path
 
+import httpx
 import pytest
 
 # Storage must point away from backend/data before app.core.config builds its global settings.
@@ -45,6 +46,16 @@ def offline_dns(monkeypatch: pytest.MonkeyPatch) -> None:
         "getaddrinfo",
         lambda host, port, *a, **k: [(socket.AF_INET, 0, 0, "", ("128.32.18.1", port))],
     )
+
+
+@pytest.fixture(autouse=True)
+def offline_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The archive has a real default address; a test without a mock transport must not use it."""
+
+    async def refuse(self: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"Tests are offline, but asked for {request.url}")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
 
 
 @pytest.fixture

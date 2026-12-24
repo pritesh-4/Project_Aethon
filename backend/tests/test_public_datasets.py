@@ -487,3 +487,14 @@ def test_public_datasets_api_endpoints_unconfigured(
         assert resp_file_types.json() == []
 
         assert not network_called
+
+
+@pytest.mark.parametrize("address", [None, ""])
+def test_import_is_refused_when_the_archive_is_switched_off(address: str | None) -> None:
+    settings = Settings(_env_file=None, breakthrough_listen_archive_url=address)
+    with TestClient(create_app(custom_settings=settings)) as client:
+        reply = client.post(
+            "/api/public-datasets/import", json={"url": "https://seti.berkeley.edu/a.fil"}
+        )
+    assert reply.status_code == 400
+    assert "switched off" in reply.json()["message"]

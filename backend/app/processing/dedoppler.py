@@ -5,6 +5,7 @@ This is the search the 16x16 window detectors cannot do, and the standard SETI a
 """
 
 from itertools import pairwise
+from math import ceil
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -16,6 +17,12 @@ from app.processing.statistics import NORMAL_CONSISTENCY_FACTOR, dither_quantise
 MIN_TIME_STEPS: int = 8
 MIN_CONTRIBUTING_ROWS: int = 4
 PERSISTENCE_BLOCKS: int = 8
+MIN_NOISE_SHAPE: float = 0.1
+MIN_TRACK_PERSISTENCE: float = 0.5
+# Significance a track must keep without its strongest stretch, this fraction of the time span.
+# Leaves 0 to 5% of bursts and nearly every signal that blinks or switches on halfway.
+MIN_SPREAD_SNR: float = 4.0
+BURST_FRACTION: float = 1 / 6
 
 
 class DriftIntegrationConfig(BaseModel):
@@ -51,6 +58,16 @@ class DriftTrack(BaseModel):
     temporal_persistence: float = Field(
         ..., description="Fraction of equal time blocks in which the path itself is elevated"
     )
+    spread_snr: float = Field(
+        ..., description="SNR left without the strongest sixth of the time; low for a burst"
+    )
+
+    @property
+    def is_lasting(self) -> bool:
+        """False if a few rows hold the power: many paths cross a burst, so none is its drift."""
+        return (
+            self.temporal_persistence >= MIN_TRACK_PERSISTENCE and self.spread_snr >= MIN_SPREAD_SNR
+        )
 
     def channels(self) -> np.ndarray:
         """Absolute channel occupied at each time step."""
@@ -89,10 +106,36 @@ def _band_shape(profile: np.ndarray) -> np.ndarray:
     return smooth[half : half + profile.size]
 
 
-def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
-    """Return noise-normalised power with band shape and per-row gain removed.
+def _noise_shape(residual: np.ndarray, bad: np.ndarray) -> np.ndarray:
+    """Relative noise level of each channel, smooth across the band, 1 for a typical channel.
 
-    The band shape comes from a wide running median, so stationary narrow carriers survive.
+    Receiver noise grows with gain, so one level for the whole band turns noise in its sensitive
+    part into signals. Differences between successive samples see the noise but not a carrier,
+    even one that drifts or switches on. The wide median then hides single noisy channels and
+    steadies the estimate for observations with few time samples.
+    """
+    steps = np.abs(np.diff(residual, axis=0))
+    unusable = bad[1:] | bad[:-1]
+    used = np.flatnonzero(~unusable.all(axis=0))
+    if used.size == 0:
+        return np.ones(residual.shape[1])
+    if unusable.any():
+        level = np.nanmedian(np.where(unusable, np.nan, steps)[:, used], axis=0)
+        level = np.interp(np.arange(residual.shape[1]), used, level)
+    else:
+        level = np.median(steps, axis=0)
+    typical = float(np.median(level))
+    if typical < 1e-12:
+        return np.ones(residual.shape[1])
+    # The floor keeps dead channels from being blown up into noise
+    shape: np.ndarray = np.maximum(_band_shape(level) / typical, MIN_NOISE_SHAPE)
+    return shape
+
+
+def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
+    """Return noise-normalised power with band shape, noise shape and per-row gain removed.
+
+    Both shapes come from a wide running median, so stationary narrow carriers survive.
     Flagged and non-finite cells become 0, which adds nothing to a path sum.
     """
     bad = ~np.isfinite(values)
@@ -105,6 +148,8 @@ def normalise(values: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
     filled = np.where(bad, np.nanmedian(data), data)
     band = _band_shape(np.median(filled, axis=0))
     residual = filled - band
+    row_level = np.median(residual, axis=1, keepdims=True)
+    residual /= _noise_shape(residual - row_level, bad)
     residual -= np.median(residual, axis=1, keepdims=True)
     sigma = np.median(np.abs(residual)) * NORMAL_CONSISTENCY_FACTOR
     if sigma < 1e-12:
@@ -205,6 +250,7 @@ def find_drift_tracks(
         path = int(start) + offsets[best_d]
         inside = (path >= 0) & (path < n_f)
         half_width = _half_width(clipped, path, inside)
+        persistence, spread_snr = _time_spread(z, path, inside)
         tracks.append(
             DriftTrack(
                 time_start=time_offset,
@@ -214,7 +260,8 @@ def find_drift_tracks(
                 half_width_channels=half_width,
                 integrated_snr=round(float(z[rows[inside], path[inside]].sum() / np.sqrt(n_t)), 3),
                 snr_threshold=round(threshold, 3),
-                temporal_persistence=_persistence(z, path, inside),
+                temporal_persistence=persistence,
+                spread_snr=spread_snr,
             )
         )
         # Remove the track, then search again: strong signals leak into neighbouring paths
@@ -251,11 +298,21 @@ def _half_width(z: np.ndarray, path: np.ndarray, inside: np.ndarray, limit: int 
     return width
 
 
-def _persistence(z: np.ndarray, path: np.ndarray, inside: np.ndarray) -> float:
-    """Fraction of equal time blocks whose on-path power is clearly above the noise."""
+def _time_spread(z: np.ndarray, path: np.ndarray, inside: np.ndarray) -> tuple[float, float]:
+    """Fraction of time blocks with clear on-path power, and the SNR without the best stretch.
+
+    The search picks the path that looks best, so chance alone lifts several blocks of a path
+    through a burst. What is left without the burst itself tells such a path from a real track.
+    """
     n_t = z.shape[0]
     on_path = np.where(inside, z[np.arange(n_t), np.clip(path, 0, z.shape[1] - 1)], 0.0)
     blocks = np.array_split(on_path, min(PERSISTENCE_BLOCKS, n_t // 2))
     levels = np.array([b.sum() / np.sqrt(b.size) for b in blocks])
     expected = max(0.0, on_path.sum() / np.sqrt(n_t)) / np.sqrt(len(blocks))
-    return round(float(np.mean(levels >= max(1.5, 0.3 * expected))), 4)
+    stretch = ceil(BURST_FRACTION * n_t)
+    totals = np.concatenate([[0.0], np.cumsum(on_path)])
+    rest = totals[-1] - np.max(totals[stretch:] - totals[:-stretch])
+    return (
+        round(float(np.mean(levels >= max(1.5, 0.3 * expected))), 4),
+        round(float(rest / np.sqrt(n_t - stretch)), 3),
+    )

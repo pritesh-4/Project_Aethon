@@ -18,6 +18,7 @@ from app.candidates.schemas import (
     CandidateDossier,
     CandidateStatus,
 )
+from app.pipeline.earth_motion import EarthMotion, explain_earth_motion
 from app.pipeline.run import candidate_spectrogram, save_region
 from app.schemas.candidates import (
     AssessCandidateRequest,
@@ -184,6 +185,23 @@ def download_candidate_pdf(
         media_type="application/pdf",
         filename=pdf_path.name,
     )
+
+
+@router.get(
+    "/{candidate_id}/earth-motion",
+    response_model=EarthMotion,
+    summary="Compare the drift with the one the Earth's motion would cause",
+    description="Nothing is stored, and neither the score nor the interference rules change.",
+    responses={status.HTTP_404_NOT_FOUND: {"model": ApiErrorResponse}},
+)
+def get_earth_motion(
+    request: Request,
+    candidate_id: str = PathParam(..., description="Unique candidate identifier UUID"),
+) -> EarthMotion:
+    """Calculate the drift expected for a distant source of constant frequency."""
+    candidate = get_candidate_service(request).get_candidate(candidate_id)
+    record = get_repository(request).get_internal_record(candidate.source_observation_ids[0])
+    return explain_earth_motion(candidate, record)
 
 
 @router.post(

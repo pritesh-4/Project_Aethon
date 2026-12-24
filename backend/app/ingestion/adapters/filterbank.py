@@ -7,12 +7,15 @@ from typing import Any
 import blimpy
 from astropy.time import Time
 from blimpy import Waterfall
-from blimpy.io.sigproc import is_filterbank
+from blimpy.io.sigproc import is_filterbank, len_header
 
+from app.core.logging import get_logger
 from app.ingestion.adapters.base import BaseFormatAdapter, sanitize_header_value
 from app.ingestion.exceptions import InvalidFileContentError
 from app.ingestion.models import ParsedObservation
 from app.schemas.observations import Provenance, ScientificMetadata
+
+logger = get_logger("ingestion.adapters.filterbank")
 
 # Canonical SIGPROC telescope identifiers
 SIGPROC_TELESCOPES: dict[int, str] = {
@@ -25,9 +28,12 @@ SIGPROC_TELESCOPES: dict[int, str] = {
     6: "Green Bank Telescope (GBT)",
     7: "Giant Metrewave Radio Telescope (GMRT)",
     8: "Effelsberg 100m Radio Telescope",
-    9: "13.7m Telescope",
+    9: "Allen Telescope Array (ATA)",
     10: "SRT (Sardinia Radio Telescope)",
-    11: "MeerKAT Radio Telescope",
+    11: "LOFAR",
+    12: "Very Large Array (VLA)",
+    20: "CHIME",
+    64: "MeerKAT Radio Telescope",
 }
 
 
@@ -39,32 +45,24 @@ class FilterbankAdapter(BaseFormatAdapter):
     parser_name = "blimpy.filterbank"
     parser_version = getattr(blimpy, "__version__", "unknown")
 
-    def read_header(self, file_path: Path) -> tuple[dict[str, Any], int | None]:
+    def read_header(self, file_path: Path, name: str) -> tuple[dict[str, Any], int | None]:
         """Return the header keywords and the number of time samples, without reading data."""
         file_str = str(file_path.resolve())
-
-        # Preliminary structural check
         try:
-            if not is_filterbank(file_str):
-                raise InvalidFileContentError(
-                    f"File '{file_path.name}' does not contain a valid "
-                    "SIGPROC filterbank header marker."
-                )
-
+            is_fil = is_filterbank(file_str)
+            # load_data=False reads the header only
+            wf = Waterfall(file_str, load_data=False) if is_fil else None
         except Exception as e:
-            if isinstance(e, InvalidFileContentError):
-                raise
+            logger.warning("Filterbank header of %s is unreadable: %r", name, e)
             raise InvalidFileContentError(
-                f"Failed to inspect filterbank header structure: {e}"
+                f"The filterbank header of '{name}' is damaged or incomplete. "
+                "Download the file again and upload the new copy."
             ) from e
-
-        # Header extraction using load_data=False for memory conservation
-        try:
-            wf = Waterfall(file_str, load_data=False)
-        except Exception as e:
+        if wf is None:
             raise InvalidFileContentError(
-                f"Failed to parse filterbank header via blimpy: {e}"
-            ) from e
+                f"'{name}' has no filterbank header, so it is not a SIGPROC .fil file. "
+                "Check that you chose the right file."
+            )
 
         header: dict[str, Any] = getattr(wf, "header", {}) or {}
         n_ints: int | None = None
@@ -74,10 +72,27 @@ class FilterbankAdapter(BaseFormatAdapter):
             n_ints = int(wf.container.n_ints_in_file)
         return header, n_ints
 
-    def parse(self, file_path: Path) -> ParsedObservation:
+    def cut_off_warning(
+        self, file_path: Path, header: dict[str, Any], n_ints: int | None
+    ) -> str | None:
+        """Say so when the file ends inside a time sample or before the count in its header."""
+        row_bits = int(header["nchans"]) * int(header["nifs"]) * int(header["nbits"])
+        data_bits = 8 * (file_path.stat().st_size - len_header(str(file_path)))
+        promised = int(header.get("nsamples") or 0)  # 0 means the writer did not know
+        used = n_ints or 0
+        if data_bits % row_bits == 0 and used >= promised:
+            return None
+        return (
+            f"This file looks cut off: only its {used} complete time samples are used"
+            f"{f', but its header promises {promised}' if promised > used else ''}. "
+            "If you expected more, download the file again."
+        )
+
+    def parse(self, file_path: Path, name: str | None = None) -> ParsedObservation:
         """Extract metadata from the header without loading raw spectral arrays into RAM."""
-        header, n_ints = self.read_header(file_path)
-        warnings: list[str] = []
+        header, n_ints = self.read_header(file_path, name or file_path.name)
+        cut_off = self.cut_off_warning(file_path, header, n_ints)
+        warnings: list[str] = [cut_off] if cut_off else []
 
         # 1. Frequency Axis & Channels
         nchans: int | None = header.get("nchans")

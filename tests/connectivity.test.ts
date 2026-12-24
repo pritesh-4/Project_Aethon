@@ -254,7 +254,10 @@ test('Live Connectivity: Observation scientific analysis path', async (t) => {
   const driftData = await driftRes.json();
   assert.equal(driftData.observation_id, obsId);
   assert.ok(driftData.drift_estimate);
-  assert.ok(typeof driftData.drift_estimate.drift_rate_index_slope === 'number');
+  // Without a lasting track nothing was measured, and that must stay null
+  const slope = driftData.drift_estimate.drift_rate_index_slope;
+  if (driftData.track) assert.equal(typeof slope, 'number');
+  else assert.equal(slope, null);
 });
 
 test('Live Connectivity: Candidates and Dossier retrieval', async (t) => {

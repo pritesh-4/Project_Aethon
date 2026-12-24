@@ -1,7 +1,11 @@
 """Unit tests for Filterbank and FITS scientific format adapters."""
 
+import struct
+from collections.abc import Callable
 from pathlib import Path
 
+import astropy.io.fits as fits
+import numpy as np
 import pytest
 
 from app.ingestion.adapters.base import BaseFormatAdapter
@@ -11,6 +15,7 @@ from app.ingestion.exceptions import (
     InvalidFileContentError,
     UnsupportedFitsLayoutError,
 )
+from app.representation.readers.filterbank import FilterbankSliceReader
 from tests.helpers import (
     create_optical_fits_image,
     create_synthetic_filterbank,
@@ -212,3 +217,87 @@ def test_fits_adapter_rejects_corrupted_file(tmp_path: Path) -> None:
         adapter.parse(corrupt_fits)
 
     assert "fits" in exc_info.value.message.lower()
+
+
+def _fits_image(path: Path, **cards: object) -> Path:
+    """A 16 (time) x 64 (frequency) image with only the given header cards."""
+    hdu = fits.PrimaryHDU(np.ones((16, 64), dtype=np.float32))
+    hdu.header.update(cards)
+    hdu.writeto(path)
+    return path
+
+
+def test_fits_step_uses_the_unit_inferred_for_the_reference(tmp_path: Path) -> None:
+    """Regression: 1.42e9 became 1420 MHz while a step of 2.79 stayed 2.79 MHz."""
+    path = _fits_image(tmp_path / "a.fits", CTYPE1="FREQ", CRVAL1=1.42e9, CDELT1=2.7939677)
+    meta = FitsAdapter().parse(path).metadata
+    assert meta.frequency_reference_mhz == pytest.approx(1420.0)
+    assert meta.channel_spacing_mhz == pytest.approx(2.7939677e-6, rel=1e-9)
+
+
+def test_fits_reference_channel_is_not_always_the_first(tmp_path: Path) -> None:
+    path = _fits_image(
+        tmp_path / "b.fits", CTYPE1="FREQ", CUNIT1="MHz", CRVAL1=1420.0, CDELT1=0.5, CRPIX1=33.0
+    )
+    meta = FitsAdapter().parse(path).metadata
+    assert meta.frequency_reference_mhz == pytest.approx(1404.0)
+    assert meta.frequency_max_mhz == pytest.approx(1404.0 + 63 * 0.5 + 0.25)
+
+
+@pytest.mark.parametrize(
+    "axes", [{"CTYPE1": "TIME", "CTYPE2": "FREQ"}, {"CTYPE1": "RA---SIN", "CTYPE2": "FREQ"}]
+)
+def test_fits_with_swapped_axes_is_refused(tmp_path: Path, axes: dict[str, str]) -> None:
+    """Regression: the reader takes axis 1 as frequency, so time was shown as frequency."""
+    path = _fits_image(tmp_path / "c.fits", CRVAL2=1420.0, CDELT2=0.5, CUNIT2="MHz", **axes)
+    with pytest.raises(UnsupportedFitsLayoutError, match="frequency on axis 2"):
+        FitsAdapter().parse(path)
+
+
+def test_cut_off_filterbank_keeps_complete_rows_and_warns(tmp_path: Path) -> None:
+    """Regression: a file 500 bytes short was stored without a word."""
+    path = create_synthetic_filterbank(tmp_path / "cut.fil", nchans=64, n_ints=16)
+    whole = path.read_bytes()
+    assert not any("cut off" in w for w in FilterbankAdapter().parse(path).warnings)
+
+    path.write_bytes(whole[:-500])  # one row is 256 bytes, so 1.95 rows are missing
+    parsed = FilterbankAdapter().parse(path)
+    assert parsed.metadata.time_sample_count == 14
+    assert any("cut off" in w and "14 complete" in w for w in parsed.warnings)
+    values = FilterbankSliceReader().read_slice(path, parsed.metadata, 0, 14, 0, 64)[0]
+    assert values.shape == (14, 64)
+    assert path.read_bytes() == whole[:-500]
+
+
+@pytest.mark.parametrize(("promised", "warns"), [(16, False), (20, True), (0, False)])
+def test_filterbank_shorter_than_its_header_says(
+    tmp_path: Path, promised: int, warns: bool
+) -> None:
+    path = create_synthetic_filterbank(tmp_path / "short.fil", nchans=64, n_ints=16)
+    end = struct.pack("<i", 10) + b"HEADER_END"
+    count = struct.pack("<i", 8) + b"nsamples" + struct.pack("<i", promised)
+    path.write_bytes(path.read_bytes().replace(end, count + end, 1))
+    warnings = FilterbankAdapter().parse(path).warnings
+    assert any("promises 20" in w for w in warnings) is warns
+    assert any("cut off" in w for w in warnings) is warns
+
+
+@pytest.mark.parametrize(
+    "create", [create_synthetic_fits_spectral_image, create_synthetic_fits_bintable]
+)
+def test_cut_off_fits_is_refused(tmp_path: Path, create: Callable[..., Path]) -> None:
+    """Regression: it was stored, and then no part of it could be read."""
+    path = create(tmp_path / "cut.fits", nchans=4000)
+    FitsAdapter().parse(path)
+    path.write_bytes(path.read_bytes()[:-20000])
+    with pytest.raises(InvalidFileContentError, match="cut off"):
+        FitsAdapter().parse(path)
+
+
+@pytest.mark.parametrize(("telescope_id", "name"), [(9, "Allen"), (11, "LOFAR"), (64, "MeerKAT")])
+def test_telescope_names_follow_the_sigproc_ids(
+    tmp_path: Path, telescope_id: int, name: str
+) -> None:
+    """Regression: LOFAR files were labelled MeerKAT, and MeerKAT files had no name."""
+    path = create_synthetic_filterbank(tmp_path / "t.fil", telescope_id=telescope_id)
+    assert name in (FilterbankAdapter().parse(path).metadata.telescope_name or "")

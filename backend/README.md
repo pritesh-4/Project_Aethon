@@ -45,6 +45,7 @@ All paths start with `/api`.
 | GET         | `/candidates/{id}`                                        | One candidate with its evidence                                    |
 | POST        | `/candidates/{id}/assess`, `/review`                      | Score again, or record a review                                    |
 | GET         | `/candidates/{id}/dossier`, `/dossier.pdf`                | Export as JSON or PDF                                              |
+| GET         | `/candidates/{id}/earth-motion`                           | Compare its drift with the one the Earth's motion would cause      |
 | POST        | `/cadences`                                               | Compare ON and OFF pointings                                       |
 | GET         | `/case-studies/blc1`                                      | Simulated walkthrough of blc1                                      |
 | GET, POST   | `/public-datasets/…`                                      | Search and import from the Breakthrough Listen archive, load demos |
@@ -81,26 +82,27 @@ The reviewer sets the status. The allowed changes are in `candidates/review.py`.
 
 Set these in the environment or in `backend/.env`. [`.env.example`](.env.example) lists them all.
 
-| Variable                                                     | Default                                          | Meaning                                     |
-| ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------- |
-| `CORS_ORIGINS`                                               | `http://localhost:5173`, `http://127.0.0.1:5173` | Allowed frontend addresses, as a JSON array |
-| `DATA_DIR`, `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR`, `DB_PATH` | below `data/`                                    | Storage; relative paths start at `backend/` |
-| `MAX_UPLOAD_SIZE_BYTES`                                      | 104857600                                        | Largest upload                              |
-| `MAX_SLICE_CELLS`                                            | 250000                                           | Largest slice in one request                |
-| `BREAKTHROUGH_LISTEN_MAX_IMPORT_BYTES`                       | 83886080                                         | Largest archive import                      |
+| Variable                                                     | Default                                          | Meaning                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------ |
+| `CORS_ORIGINS`                                               | `http://localhost:5173`, `http://127.0.0.1:5173` | Allowed frontend addresses, separated by commas or as a JSON array |
+| `DATA_DIR`, `OBSERVATIONS_DIR`, `TEMP_UPLOAD_DIR`, `DB_PATH` | below `data/`                                    | Storage; relative paths start at `backend/`                        |
+| `MAX_UPLOAD_SIZE_BYTES`                                      | 104857600                                        | Largest upload                                                     |
+| `MAX_SLICE_CELLS`                                            | 250000                                           | Largest slice in one request                                       |
+| `BREAKTHROUGH_LISTEN_ARCHIVE_URL`                            | `https://seti.berkeley.edu/opendata`             | Archive to search; empty switches it off                           |
+| `BREAKTHROUGH_LISTEN_MAX_IMPORT_BYTES`                       | 83886080                                         | Largest archive import                                             |
 
 ## Scripts
 
 Run them from `backend/`.
 
-| Script                                  | Purpose                                |
-| --------------------------------------- | -------------------------------------- |
-| `scripts/run_overall_verification.py`   | Every check, with a report             |
-| `scripts/run_benchmark_evaluation.py`   | Detectors on simulated signals         |
-| `scripts/verify_scientific_pipeline.py` | Each stage against known values        |
-| `scripts/run_offline_demo.py`           | One complete analysis without a server |
-| `scripts/seed_dev_data.py`              | Fills a database with example data     |
-| `scripts/smoke_test_deployment.py`      | Checks a hosted backend                |
+| Script                                  | Purpose                                       |
+| --------------------------------------- | --------------------------------------------- |
+| `scripts/run_overall_verification.py`   | Every check, with a report                    |
+| `scripts/run_benchmark_evaluation.py`   | Detectors on simulated signals and pure noise |
+| `scripts/verify_scientific_pipeline.py` | Each stage against known values               |
+| `scripts/run_offline_demo.py`           | One complete analysis without a server        |
+| `scripts/seed_dev_data.py`              | Fills a database with example data            |
+| `scripts/smoke_test_deployment.py`      | Checks a hosted backend                       |
 
 The CNN and autoencoder scripts need `pip install -e ".[cnn]"`. Neither model is used by default.
 

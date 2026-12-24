@@ -57,7 +57,7 @@ export const EVIDENCE_SECTIONS: ReaderSection[] = [
               <tr>
                 <th>Detector</th>
                 <th>Synthetic signals found</th>
-                <th>Noise files with a false hit</th>
+                <th>Noise files with a flagged area</th>
                 <th>How it works</th>
               </tr>
             </thead>
@@ -100,7 +100,7 @@ export const EVIDENCE_SECTIONS: ReaderSection[] = [
             ['Signals', '17'],
             ['Signal types', 'Steady, drifting, burst, broadband'],
             ['Random seed', '42'],
-            ['Median drift error', '0.07 Hz/s, 13 of 17 measured'],
+            ['Median drift error', '0.04 Hz/s, 14 of 14 tones'],
           ]}
         />
       </>
