@@ -56,10 +56,9 @@ class DatasetImportService:
         self.temp_upload_dir = Path(settings.temp_upload_dir).resolve()
         self.temp_upload_dir.mkdir(parents=True, exist_ok=True)
 
-        base_url = settings.breakthrough_listen_archive_url or "https://seti.berkeley.edu/opendata"
-        parsed_base = urlparse(base_url)
-        raw_host = parsed_base.hostname or "seti.berkeley.edu"
-        self.archive_host: str = str(raw_host).lower()
+        # Empty when the archive is switched off
+        parsed_base = urlparse(settings.breakthrough_listen_archive_url or "")
+        self.archive_host: str = (parsed_base.hostname or "").lower()
 
         self._client = client
         self._adapters: dict[str, BaseFormatAdapter] = {
@@ -88,6 +87,8 @@ class DatasetImportService:
         """
         start_time = time.monotonic()
         url = request.url.strip()
+        if not self.archive_host:
+            raise ValueError("Archive imports are switched off on this server.")
 
         # 1. URL security & SSRF validation
         is_safe, error_msg = is_safe_remote_url(url, self.archive_host)

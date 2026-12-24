@@ -122,8 +122,8 @@ class Settings(BaseSettings):
         description="Optional directory path for Astropy astronomical cache data",
     )
     breakthrough_listen_archive_url: str | None = Field(
-        default=None,
-        description="Remote URL for Breakthrough Listen public open-data repository",
+        default="https://seti.berkeley.edu/opendata",
+        description="Breakthrough Listen public archive; an empty value switches it off",
     )
     breakthrough_listen_api_key: str | None = Field(
         default=None,
