@@ -437,6 +437,21 @@ export type ReviewCandidateResponse = z.infer<typeof ReviewCandidateResponseSche
  * 8b. ON/OFF COMPARISON AND THE BLC1 WALKTHROUGH
  * ============================================================================
  */
+/** How the measured drift compares with the drift that the Earth's own motion would cause. */
+export const EarthMotionSchema = z.object({
+  candidate_id: z.string(),
+  telescope: z.string().nullable(),
+  expected_drift_hz_per_s: z.number().nullable(),
+  rotation_drift_hz_per_s: z.number().nullable(),
+  orbit_drift_hz_per_s: z.number().nullable(),
+  measured_drift_hz_per_s: z.number().nullable(),
+  measured_uncertainty_hz_per_s: z.number().nullable(),
+  resolution_hz_per_s: z.number().nullable(),
+  comparison: z.enum(['consistent', 'different', 'not_resolvable', 'not_measured', 'unavailable']),
+  explanation: z.string(),
+});
+export type EarthMotion = z.infer<typeof EarthMotionSchema>;
+
 export const CadencePointingSchema = z.object({
   observation_id: z.string(),
   pointing_type: z.enum(['ON', 'OFF']),

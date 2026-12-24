@@ -25,6 +25,9 @@ export default defineConfig({
   plugins: [tailwindcss(), react()],
   server: {
     port: 5173,
+    // Watching the Python environment and the worktrees stalls page loads for a minute on Windows.
+    // Anchored to this folder, so that a checkout inside .claude/worktrees still reloads.
+    watch: { ignored: [`${__dirname.replace(/\\/g, '/')}/{.claude,backend}/**`] },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',

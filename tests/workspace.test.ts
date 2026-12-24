@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rolesFromUrl, rolesToUrl } from '../src/lib/cadence.ts';
+import { driftAxis } from '../src/lib/earthMotion.ts';
 import { oncePer, shortcutIndex } from '../src/lib/keys.ts';
 import { formatDec, formatRa, galacticToEquatorial, projectSky } from '../src/lib/sky.ts';
 import { sortRows } from '../src/lib/sort.ts';
 import { flattenBand, profiles } from '../src/lib/spectrogram.ts';
 import { candidatesCsv } from '../src/pages/Candidates/csv.ts';
-import type { Candidate } from '../src/types/schemas.ts';
+import { EarthMotionSchema, type Candidate } from '../src/types/schemas.ts';
 
 const near = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not near ${expected}`);
@@ -122,4 +123,44 @@ test('ON/OFF roles survive the address, and equal roles read the same', () => {
   assert.deepEqual(rolesFromUrl('b,a', 'c'), { b: 'ON', a: 'ON', c: 'OFF' });
   assert.deepEqual(rolesToUrl({ b: 'ON', c: 'OFF', a: 'ON' }), { on: 'a,b', off: 'c' });
   assert.deepEqual(rolesFromUrl('', ''), {});
+});
+
+test('An Earth-motion reply keeps unknown values as null and refuses a missing one', () => {
+  const reply = {
+    candidate_id: 'cand_1',
+    telescope: null,
+    expected_drift_hz_per_s: null,
+    rotation_drift_hz_per_s: null,
+    orbit_drift_hz_per_s: null,
+    measured_drift_hz_per_s: 0,
+    measured_uncertainty_hz_per_s: null,
+    resolution_hz_per_s: null,
+    comparison: 'unavailable',
+    explanation: 'The telescope is unknown.',
+  };
+  assert.equal(EarthMotionSchema.parse(reply).expected_drift_hz_per_s, null);
+  const short = { ...reply, orbit_drift_hz_per_s: undefined };
+  assert.equal(EarthMotionSchema.safeParse(short).success, false);
+  assert.equal(EarthMotionSchema.safeParse({ ...reply, comparison: 'alien' }).success, false);
+});
+
+test('The drift axis always holds zero and the expected drift', () => {
+  const near = driftAxis(-0.3, -0.35, 0.02);
+  assert.equal(near.measured, 'on');
+  assert.ok(near.min < -0.37 && near.max > 0);
+  assert.equal(near.barIsCut, false);
+
+  const far = driftAxis(0.2, 31_000, 500);
+  assert.equal(far.measured, 'above');
+  assert.equal(far.bar, null);
+  assert.ok(far.max < 1, 'a huge measurement does not squeeze the expected drift');
+  assert.equal(driftAxis(0.2, -31_000, null).measured, 'below');
+
+  const vague = driftAxis(0.2, 0.3, 100);
+  assert.equal(vague.measured, 'on');
+  assert.equal(vague.barIsCut, true);
+  assert.ok(vague.max <= 2);
+
+  const still = driftAxis(0, 0, null);
+  assert.ok(still.min < 0 && still.max > 0);
 });
